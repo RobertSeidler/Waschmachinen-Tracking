@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  MSI-Installer: installiert die Erkennung als Windows-Dienst (über den
+  WinSW-Wrapper) und legt den Alarm-Agenten in den Autostart.
+  Bauen: build/build.ps1   (WiX 5 lokal in build/tools/wix)
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+
+  <Package
+      Name="Waschmaschinen-Erkennung"
+      Manufacturer="shelly-waschmachine-tracking"
+      Version="1.0.0"
+      UpgradeCode="7F1C42B4-9C1D-4C1E-9E4A-5B2D7C3A1F60"
+      Scope="perMachine"
+      Compressed="yes">
+
+    <MajorUpgrade DowngradeErrorMessage="Eine neuere Version ist bereits installiert." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="WaschmaschineTracking">
+        <Directory Id="PUBLICDIR" Name="public" />
+        <Directory Id="AGENTDIR" Name="agent" />
+      </Directory>
+    </StandardDirectory>
+
+    <Feature Id="Hauptfunktion" Title="Waschmaschinen-Erkennung" Level="1">
+      <ComponentGroupRef Id="ProgrammDateien" />
+      <ComponentGroupRef Id="Oberflaeche" />
+      <ComponentGroupRef Id="AlarmAgent" />
+      <ComponentRef Id="DienstKomponente" />
+      <ComponentRef Id="AgentAutostart" />
+    </Feature>
+
+  </Package>
+
+  <Fragment>
+    <ComponentGroup Id="ProgrammDateien" Directory="INSTALLFOLDER">
+
+      <Component Id="ServerExe" Guid="2A6C1E77-3B4D-4E8A-9C11-8D5F3B2A7C01">
+        <File Id="ServerExeFile" Source="build\dist\WaschmaschineService.exe" KeyPath="yes" />
+      </Component>
+
+      <!-- .env nie überschreiben: Anpassungen überleben ein Upgrade -->
+      <Component Id="Konfiguration" Guid="5C9E8A31-7F22-4B6D-8E3A-1C4D9B7F2E02" NeverOverwrite="yes">
+        <File Id="EnvFile" Source="build\dist\.env" KeyPath="yes" />
+      </Component>
+
+      <Component Id="DienstKonfiguration" Guid="8D2B4A96-6C31-4E57-9A28-7F3E5B1D9C07">
+        <File Id="DienstXml" Source="build\dist\WaschmaschineDienst.xml" KeyPath="yes" />
+      </Component>
+
+    </ComponentGroup>
+
+    <ComponentGroup Id="Oberflaeche" Directory="PUBLICDIR">
+      <Component Id="Website" Guid="9B3D5F82-1A6C-4D7E-B52F-6E8C1A4D9F03">
+        <File Id="IndexHtml" Source="build\dist\public\index.html" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <ComponentGroup Id="AlarmAgent" Directory="AGENTDIR">
+      <Component Id="AgentDateien" Guid="C4E7A1D9-5B38-4F62-A1C7-3D9E7B5C8A04">
+        <File Id="AgentPs1" Source="build\dist\agent\waschmaschine-agent.ps1" KeyPath="yes" />
+        <File Id="AcknowledgePs1" Source="build\dist\agent\acknowledge.ps1" />
+        <File Id="StartAgentCmd" Source="build\dist\agent\start-agent.cmd" />
+        <File Id="AcknowledgeCmd" Source="build\dist\agent\acknowledge.cmd" />
+      </Component>
+    </ComponentGroup>
+
+    <!-- Der WinSW-Wrapper ist die eigentliche Dienst-EXE; sie startet die Bun-EXE als Kindprozess. -->
+    <Component Id="DienstKomponente" Directory="INSTALLFOLDER" Guid="E81B7C26-4D9A-4A35-8F10-2B7C5E9D1A05">
+      <File Id="DienstExe" Source="build\dist\WaschmaschineDienst.exe" KeyPath="yes" />
+      <ServiceInstall
+          Id="Waschdienst"
+          Name="WaschmaschineTracking"
+          DisplayName="Waschmaschinen-Erkennung"
+          Description="Erkennt Waschmaschinen-Läufe über einen Shelly Plug und stellt eine Web-Oberfläche bereit."
+          Start="auto"
+          Type="ownProcess"
+          ErrorControl="normal" />
+      <ServiceControl
+          Id="WaschdienstControl"
+          Name="WaschmaschineTracking"
+          Start="install"
+          Stop="both"
+          Remove="uninstall"
+          Wait="yes" />
+    </Component>
+
+    <!-- Autostart des Alarm-Agenten in der Benutzersitzung (Common Startup). -->
+    <Component Id="AgentAutostart" Directory="INSTALLFOLDER" Guid="A52F9D38-7E41-4C83-B96D-4F1A8C2E6B06">
+      <RegistryValue Root="HKLM" Key="Software\WaschmaschineTracking" Name="Installiert" Value="1" Type="integer" KeyPath="yes" />
+      <Shortcut
+          Id="AgentStartupShortcut"
+          Directory="StartupFolder"
+          Name="Waschmaschine Alarm-Agent"
+          Target="[System64Folder]WindowsPowerShell\v1.0\powershell.exe"
+          Arguments="-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File &quot;[INSTALLFOLDER]agent\waschmaschine-agent.ps1&quot;"
+          WorkingDirectory="AGENTDIR" />
+    </Component>
+
+  </Fragment>
+</Wix>

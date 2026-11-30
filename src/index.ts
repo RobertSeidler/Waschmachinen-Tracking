@@ -1,8 +1,10 @@
 import express from "express";
 import http from "node:http";
 import path from "node:path";
+import { existsSync } from "node:fs";
 import { WebSocketServer } from "ws";
 import { MachineTracker, type MachineSnapshot, type MachineState } from "./machine";
+import { alarmOptions, playAlarmSound, runningAsService, showToast } from "./alarm";
 
 // Bun lädt .env automatisch in process.env
 const SHELLY_IP = (process.env.SHELLY_PLUG_IP ?? "").trim();
@@ -20,6 +22,10 @@ const machine = new MachineTracker({
   doneQuietMs: Number(process.env.WASH_DONE_QUIET_MS ?? 7 * 60_000),
   minRunMs: Number(process.env.WASH_MIN_RUN_MS ?? 60_000),
 });
+
+// Prozess-Alarm (zusätzlich zur Website) – Wiederholung des Tons bis zur Quittung
+const ALARM_REPEAT_MS = Number(process.env.ALARM_REPEAT_MS ?? 30_000);
+let lastAlarmSoundAt = 0;
 
 type Json = Record<string, unknown>;
 
@@ -158,6 +164,18 @@ setInterval(() => {
     machine.update(p, now);
     const after = machine.snapshot(now);
     if (after.state !== before) logMachineTransition(before, after);
+
+    // Alarm zusätzlich zum Browser direkt aus dem Prozess (Ton + Windows-Toast)
+    if (after.alarmActive) {
+      if (before !== "done") {
+        playAlarmSound();
+        showToast("Waschmaschine fertig", `Laufzeit ${formatDuration(after.runMs)} – bitte quittieren.`);
+        lastAlarmSoundAt = now;
+      } else if (now - lastAlarmSoundAt >= ALARM_REPEAT_MS) {
+        playAlarmSound();
+        lastAlarmSoundAt = now;
+      }
+    }
   }
 
   broadcast();
@@ -186,7 +204,15 @@ function formatDuration(ms: number): string {
 // ---------- HTTP-Server (Express) + WebSocket für den Browser ----------
 
 const app = express();
-app.use(express.static(path.join(import.meta.dir, "..", "public")));
+// In der kompilierten EXE zeigt import.meta.dir in das virtuelle Bundle ($bunfs),
+// dort liegen keine Dateien – dann zählt der Ordner der EXE.
+const APP_DIR = existsSync(import.meta.dir) ? import.meta.dir : path.dirname(process.execPath);
+// Entwicklung: src/../public · installiert: public/ neben der EXE
+const PUBLIC_DIR =
+  [path.join(APP_DIR, "public"), path.join(APP_DIR, "..", "public")].find(existsSync) ??
+  path.join(APP_DIR, "..", "public");
+console.log(`[web] Dateien aus: ${PUBLIC_DIR}`);
+app.use(express.static(PUBLIC_DIR));
 
 app.get("/api/status", (_req, res) => {
   res.json(payload());
@@ -227,4 +253,12 @@ wss.on("connection", (ws) => {
 
 server.listen(SERVER_PORT, SERVER_HOST, () => {
   console.log(`[web] Server läuft auf http://${SERVER_HOST}:${SERVER_PORT}`);
+  if (runningAsService) {
+    console.log("[alarm] Dienst/Session 0 erkannt – Ton und Toast sind hier nicht möglich; das übernimmt der Agent in der Benutzersitzung.");
+  } else {
+    console.log(
+      `[alarm] Prozess-Alarm – Ton: ${alarmOptions.sound ? "an" : "aus"}, ` +
+      `Toast: ${alarmOptions.toast ? "an" : "aus"}, Wiederholung: ${ALARM_REPEAT_MS / 1000} s`,
+    );
+  }
 });

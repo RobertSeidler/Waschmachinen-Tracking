@@ -8,7 +8,9 @@
     "dev": "bun run --watch src/index.ts",
     "test": "bun test",
     "mock": "bun run test/mock-shelly.ts",
-    "test:client": "bun run test/ws-client.ts"
+    "test:client": "bun run test/ws-client.ts",
+    "build": "powershell -NoProfile -ExecutionPolicy Bypass -File build/build.ps1",
+    "build:dist": "powershell -NoProfile -ExecutionPolicy Bypass -File build/build.ps1 -SkipInstaller"
   },
   "devDependencies": {
     "@types/bun": "latest",

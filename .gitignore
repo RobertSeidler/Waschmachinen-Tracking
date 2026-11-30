@@ -6,6 +6,9 @@ out
 dist
 *.tgz
 
+# Build-Werkzeuge (WinSW, WiX) werden nach Bedarf geladen
+build/tools
+
 # code coverage
 coverage
 *.lcov

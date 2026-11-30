@@ -46,9 +46,53 @@ bun run start        # per .env konfiguriert, z. B. http://localhost:3000
 bun run dev          # gleiche, mit --watch
 ```
 
-Der Prozess muss dauerhaft laufen, damit Läufe erkannt werden. Der Alarm wird auf
-der Website abgespielt – dafür muss dort ein Tab offen sein und der Ton einmal per
-Klick freigegeben werden (Autoplay-Policy des Browsers).
+Der Prozess muss dauerhaft laufen, damit Läufe erkannt werden (im Betrieb: als
+Windows-Dienst, siehe unten).
+
+## Alarm
+
+Drei Kanäle, unabhängig voneinander:
+
+1. **Website** – pulsierendes Panel mit Beep-Folge, bis „Alarm quittieren" gedrückt
+   wird. Ein Tab muss offen sein, der Ton einmal per Klick freigegeben werden
+   (Autoplay-Policy des Browsers).
+2. **Prozess** – `ALARM_SOUND=1` / `ALARM_TOAST=1` lassen den Server selbst Ton und
+   Windows-Benachrichtigung auslösen. Wirkt nur in einer angemeldeten Sitzung; ein
+   Dienst (Session 0) kann weder Ton abspielen noch Toasts anzeigen.
+3. **Alarm-Agent** (`agent/`) – läuft in der Benutzersitzung, fragt den Server und
+   alarmiert per Ton + Windows-Toast, solange der Alarm nicht quittiert ist.
+   Quittieren: `agent/acknowledge.cmd`, `agent/acknowledge.ps1` oder Website.
+
+## Windows-Dienst und Installer
+
+| Baustein | Aufgabe |
+|---|---|
+| `WaschmaschineService.exe` | kompilierter Server (Erkennung + Web-Oberfläche) |
+| `WaschmaschineDienst.exe` (WinSW) | Dienst-Wrapper, startet die EXE als Kindprozess |
+| `agent/` | Alarm-Agent für die Benutzersitzung (Autostart) |
+
+Der Dienst läuft in Session 0 – dort gibt es keine Audio-Session und keinen
+Bildschirm. Deshalb macht der Dienst nur Erkennung und Website; Ton und
+Benachrichtigungen kommen vom Agenten in der angemeldeten Sitzung.
+
+### Bauen
+
+Voraussetzung: WiX 5 lokal im Repo (`build/tools/wix`) und WinSW in `build/tools`.
+
+```bash
+dotnet tool install --tool-path build/tools/wix wix --version 5.0.2
+curl -L -o build/tools/WinSW-x64.exe https://github.com/winsw/winsw/releases/download/v2.12.0/WinSW-x64.exe
+
+bun run build          # build/dist + build/dist/WaschmaschineSetup.msi
+bun run build:dist     # nur Verteilerordner, ohne MSI
+```
+
+Der MSI installiert nach `C:\Program Files\WaschmaschineTracking`, richtet den
+Dienst `WaschmaschineTracking` ein (Autostart, Neustart bei Absturz), legt den
+Agenten in den Autostart und installiert `.env` als Vorlage (wird bei einem
+Upgrade nicht überschrieben).
+
+Installation und Deinstallation erfordern Administratorrechte (UAC).
 
 ## Test ohne echten Shelly
 
