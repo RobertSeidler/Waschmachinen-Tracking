@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Shelly Plug M Gen3 – Live</title>
+<title>Waschmaschine</title>
 <style>
   :root {
     --bg: #0f1115;
@@ -13,6 +13,7 @@
     --accent: #4da3ff;
     --on: #3ddc84;
     --off: #6b7280;
+    --alarm: #ff4d4d;
   }
   * { box-sizing: border-box; }
   body {
@@ -22,142 +23,263 @@
     color: var(--text);
     min-height: 100vh;
     display: flex;
-    flex-direction: column;
-    align-items: center;
-    padding: 24px 16px;
+    justify-content: center;
+    padding: 20px 16px;
   }
-  main { width: 100%; max-width: 760px; }
+  main { width: 100%; max-width: 640px; }
   header {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 16px;
+    margin-bottom: 20px;
+    min-height: 32px;
   }
-  h1 { font-size: 1.2rem; margin: 0; font-weight: 600; }
-  .badge {
-    padding: 4px 12px;
-    border-radius: 999px;
-    font-size: 0.8rem;
-    font-weight: 600;
-  }
+  .badge { padding: 4px 12px; border-radius: 999px; font-size: 0.78rem; font-weight: 600; }
   .badge.on { background: rgba(61, 220, 132, 0.15); color: var(--on); }
   .badge.off { background: rgba(107, 114, 128, 0.2); color: var(--off); }
-  .power {
-    background: var(--panel);
-    border-radius: 16px;
-    padding: 28px 24px;
-    text-align: center;
-    margin-bottom: 16px;
+  .hidden { display: none !important; }
+  button {
+    font: inherit;
+    border: 0;
+    border-radius: 10px;
+    padding: 10px 16px;
+    cursor: pointer;
+    font-weight: 600;
   }
-  #watts { font-size: 3.5rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
-  .unit { color: var(--muted); margin-top: 4px; }
-  .relay { margin-top: 12px; font-weight: 600; font-size: 0.95rem; }
-  .relay.on { color: var(--on); }
-  .relay.off { color: var(--off); }
+  .ghost { background: var(--panel); color: var(--accent); }
+  .view { display: block; }
+
+  /* idle: bewusst ruhig */
+  .idle {
+    text-align: center;
+    color: var(--muted);
+    padding: 80px 0 40px;
+  }
+  .idle .dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--off); display: inline-block; margin-right: 8px;
+  }
+
+  .state-label {
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font-size: 0.8rem;
+    color: var(--accent);
+    font-weight: 700;
+    margin-bottom: 6px;
+  }
+  .big {
+    font-size: 3.8rem;
+    font-weight: 700;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  .muted { color: var(--muted); font-size: 0.9rem; margin-top: 6px; }
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-    gap: 12px;
-    margin-bottom: 16px;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 10px;
+    margin: 22px 0 16px;
   }
-  .card {
-    background: var(--panel);
-    border-radius: 12px;
-    padding: 12px 14px;
-  }
+  .card { background: var(--panel); border-radius: 12px; padding: 10px 14px; }
   .card label {
     display: block;
-    font-size: 0.72rem;
+    font-size: 0.7rem;
     text-transform: uppercase;
     letter-spacing: 0.05em;
     color: var(--muted);
-    margin-bottom: 4px;
+    margin-bottom: 3px;
   }
-  .card span { font-size: 1.15rem; font-weight: 600; font-variant-numeric: tabular-nums; }
-  canvas {
-    width: 100%;
-    height: 220px;
-    background: var(--panel);
-    border-radius: 12px;
-    display: block;
+  .card span { font-size: 1.1rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+  canvas { width: 100%; height: 160px; background: var(--panel); border-radius: 12px; display: block; }
+
+  /* Alarm */
+  .alarm {
+    text-align: center;
+    border-radius: 16px;
+    padding: 40px 24px;
+    animation: pulse 1.2s ease-in-out infinite;
   }
-  .chart-title {
-    color: var(--muted);
-    font-size: 0.72rem;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    margin: 0 0 6px 2px;
+  @keyframes pulse {
+    0%, 100% { background: rgba(255, 77, 77, 0.14); box-shadow: 0 0 0 0 rgba(255, 77, 77, 0.0); }
+    50%      { background: rgba(255, 77, 77, 0.32); box-shadow: 0 0 40px 6px rgba(255, 77, 77, 0.25); }
   }
+  .alarm-title {
+    font-size: 1.4rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    color: var(--alarm);
+    margin-bottom: 18px;
+  }
+  .alarm .big { color: var(--text); }
+  #ack {
+    margin-top: 26px;
+    background: var(--alarm);
+    color: #fff;
+    padding: 14px 28px;
+    font-size: 1rem;
+  }
+  #ack:hover { filter: brightness(1.1); }
 </style>
 </head>
 <body>
 <main>
   <header>
-    <h1>Waschmaschine &middot; Shelly Plug M Gen3</h1>
-    <span id="badge" class="badge off">Shelly getrennt</span>
+    <span id="conn" class="badge off">&ndash;</span>
+    <button id="unlock" class="ghost hidden">Alarm-Ton aktivieren</button>
   </header>
 
-  <section class="power">
-    <div id="watts">&ndash;</div>
-    <div class="unit">Watt</div>
-    <div id="relay" class="relay off">Relay: &ndash;</div>
+  <section id="view-idle" class="view">
+    <div class="idle">
+      <div><span class="dot"></span>Waschmaschine ist aus</div>
+      <div class="muted" id="idle-sub">Warte auf Start &hellip;</div>
+    </div>
   </section>
 
-  <section class="grid">
-    <div class="card"><label>Energie gesamt</label><span id="kwh">&ndash;</span></div>
-    <div class="card"><label>Spannung</label><span id="volt">&ndash;</span></div>
-    <div class="card"><label>Strom</label><span id="amp">&ndash;</span></div>
-    <div class="card"><label>Temperatur</label><span id="temp">&ndash;</span></div>
-    <div class="card"><label>WLAN (RSSI)</label><span id="rssi">&ndash;</span></div>
-    <div class="card"><label>Zuletzt empfangen</label><span id="last">&ndash;</span></div>
+  <section id="view-run" class="view hidden">
+    <div class="state-label" id="run-label">L&auml;uft</div>
+    <div class="big" id="run-time">0:00</div>
+    <div class="muted" id="run-sub">&nbsp;</div>
+    <div class="grid">
+      <div class="card"><label>Leistung</label><span id="watt">&ndash;</span></div>
+      <div class="card"><label>Ohne Last seit</label><span id="quiet">&ndash;</span></div>
+      <div class="card"><label>Energie gesamt</label><span id="kwh">&ndash;</span></div>
+      <div class="card"><label>Temperatur</label><span id="temp">&ndash;</span></div>
+    </div>
+    <canvas id="chart"></canvas>
   </section>
 
-  <p class="chart-title">Leistungsverlauf (letzte 15 Min)</p>
-  <canvas id="chart"></canvas>
+  <section id="view-done" class="view alarm hidden">
+    <div class="alarm-title">WASCHMASCHINE FERTIG</div>
+    <div class="big" id="done-time">&ndash;</div>
+    <div class="muted">Laufzeit</div>
+    <button id="ack">Alarm quittieren</button>
+  </section>
 </main>
 
 <script>
   const $ = (id) => document.getElementById(id);
   const proto = location.protocol === "https:" ? "wss" : "ws";
-  let ws;
 
-  function connect() {
-    ws = new WebSocket(`${proto}://${location.host}/ws`);
-    ws.onmessage = (e) => render(JSON.parse(e.data));
-    ws.onclose = () => {
-      $("badge").textContent = "Server getrennt – verbinde neu …";
-      $("badge").className = "badge off";
-      setTimeout(connect, 2000);
-    };
+  const ON_THRESHOLD_FALLBACK = 15;
+  let ws;
+  let alarmRunning = false;
+  let titleTimer = null;
+  let audioCtx = null;
+
+  // ---------- Audio ----------
+  function ensureAudio() {
+    if (!audioCtx) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      audioCtx = new Ctx();
+    }
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    $("unlock").classList.toggle("hidden", audioCtx.state === "running");
   }
 
-  function fmt(n, digits = 1, unit = "") {
+  function beep() {
+    if (!audioCtx || audioCtx.state !== "running") return;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = "square";
+    osc.frequency.value = 880;
+    gain.gain.value = 0.12;
+    osc.connect(gain).connect(audioCtx.destination);
+    const t = audioCtx.currentTime;
+    osc.start(t);
+    osc.stop(t + 0.22);
+  }
+
+  function startAlarm() {
+    if (alarmRunning) return;
+    const ring = () => {
+      [0, 380, 760].forEach((d) => setTimeout(() => { if (alarmRunning) beep(); }, d));
+    };
+    ring();
+    alarmRunning = setInterval(ring, 3000);
+    titleTimer = setInterval(() => {
+      document.title = document.title === "FERTIG – Waschmaschine" ? "Waschmaschine" : "FERTIG – Waschmaschine";
+    }, 900);
+  }
+
+  function stopAlarm() {
+    if (!alarmRunning) return;
+    clearInterval(alarmRunning);
+    alarmRunning = false;
+    clearInterval(titleTimer);
+    titleTimer = null;
+    document.title = "Waschmaschine";
+  }
+
+  // ---------- Formatierung ----------
+  function fmtDur(ms) {
+    const total = Math.max(0, Math.round(ms / 1000));
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = total % 60;
+    return h > 0
+      ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`
+      : `${m}:${String(s).padStart(2, "0")}`;
+  }
+  function fmtNum(n, digits, unit) {
     return typeof n === "number" ? n.toFixed(digits) + unit : "–";
   }
 
+  // ---------- Rendering ----------
+  function show(view) {
+    ["view-idle", "view-run", "view-done"].forEach((id) => {
+      $(id).classList.toggle("hidden", id !== view);
+    });
+  }
+
   function render(m) {
+    const shellyOk = !!(m.shelly && m.shelly.connected);
+    $("conn").textContent = shellyOk ? "Plug verbunden" : "Plug getrennt";
+    $("conn").className = "badge " + (shellyOk ? "on" : "off");
+
+    const mach = m.machine || {};
     const sw = (m.state && m.state.switch && m.state.switch["0"]) || {};
-    const temp = m.state && m.state.temperature && m.state.temperature["0"];
-    const rssi = m.state && m.state.wifi && m.state.wifi.rssi;
+    const swTemp = m.state && m.state.temperature && m.state.temperature["0"];
 
-    $("badge").textContent = m.shelly.connected ? "Shelly verbunden" : "Shelly getrennt";
-    $("badge").className = "badge " + (m.shelly.connected ? "on" : "off");
+    if (mach.state === "done" && mach.alarmActive) {
+      show("view-done");
+      $("done-time").textContent = fmtDur(mach.runMs);
+      startAlarm();
+      return;
+    }
 
-    $("watts").textContent = fmt(sw.apower, 1);
-    const on = sw.output === true;
-    $("relay").textContent = "Relay: " + (sw.output === undefined ? "–" : on ? "AN" : "AUS");
-    $("relay").className = "relay " + (on ? "on" : "off");
+    stopAlarm();
 
-    $("kwh").textContent = sw.aenergy && typeof sw.aenergy.total === "number"
-      ? (sw.aenergy.total / 1000).toFixed(3) + " kWh" : "–";
-    $("volt").textContent = fmt(sw.voltage, 1, " V");
-    $("amp").textContent = fmt(sw.current, 2, " A");
-    $("temp").textContent = temp && typeof temp.tC === "number" ? temp.tC.toFixed(1) + " °C" : "–";
-    $("rssi").textContent = typeof rssi === "number" ? rssi + " dBm" : "–";
-    $("last").textContent = m.shelly.lastEventAt
-      ? new Date(m.shelly.lastEventAt).toLocaleTimeString("de-DE") : "–";
+    if (mach.state === "running" || mach.state === "settling") {
+      show("view-run");
+      const settling = mach.state === "settling";
+      $("run-label").textContent = settling ? "Pause – warte auf Fertig-Erkennung" : "Läuft";
+      $("run-time").textContent = fmtDur(mach.runMs);
 
-    drawChart(m.history || []);
+      const cfg = mach.config || {};
+      if (settling) {
+        const remaining = Math.max(0, (cfg.doneQuietMs || 0) - (mach.quietMs || 0));
+        $("run-sub").textContent = `fertig in ${fmtDur(remaining)} ohne Last`;
+      } else {
+        const threshold = cfg.runningWatts || ON_THRESHOLD_FALLBACK;
+        $("run-sub").textContent = `erkannt ab ${threshold} W`;
+      }
+
+      $("watt").textContent = fmtNum(sw.apower, 1, " W");
+      $("quiet").textContent = fmtDur(mach.quietMs || 0);
+      $("kwh").textContent = sw.aenergy && typeof sw.aenergy.total === "number"
+        ? (sw.aenergy.total / 1000).toFixed(3) + " kWh" : "–";
+      $("temp").textContent = swTemp && typeof swTemp.tC === "number" ? swTemp.tC.toFixed(1) + " °C" : "–";
+      drawChart(m.history || []);
+      return;
+    }
+
+    // idle
+    show("view-idle");
+    $("idle-sub").textContent = shellyOk
+      ? "Warte auf Start …"
+      : "Keine Verbindung zum Plug – es wird nichts erkannt.";
   }
 
   function drawChart(hist) {
@@ -191,14 +313,35 @@
     ctx.fillStyle = "#8a8f9c";
     ctx.font = "11px system-ui, sans-serif";
     ctx.fillText(maxP.toFixed(0) + " W", pad, pad + 4);
-    ctx.fillText("0 W", pad, h - pad);
-    const now = new Date(t1).toLocaleTimeString("de-DE");
-    const ago = new Date(t0).toLocaleTimeString("de-DE");
-    ctx.fillText(now, w - pad - ctx.measureText(now).width, h - pad);
-    ctx.fillText(ago, pad, h - pad);
   }
 
-  window.addEventListener("resize", () => {});
+  // ---------- Quittieren ----------
+  $("ack").addEventListener("click", async () => {
+    ensureAudio();
+    try {
+      await fetch("/api/acknowledge", { method: "POST" });
+    } catch (err) {
+      console.error("Quittieren fehlgeschlagen", err);
+    }
+    stopAlarm();
+  });
+
+  // Audio erst nach einer User-Geste erlauben (Autoplay-Policy)
+  $("unlock").addEventListener("click", ensureAudio);
+  document.addEventListener("click", () => ensureAudio(), { once: true });
+
+  // ---------- WebSocket ----------
+  function connect() {
+    ws = new WebSocket(`${proto}://${location.host}/ws`);
+    ws.onmessage = (e) => render(JSON.parse(e.data));
+    ws.onopen = () => ensureAudio();
+    ws.onclose = () => {
+      $("conn").textContent = "Server getrennt";
+      $("conn").className = "badge off";
+      setTimeout(connect, 2000);
+    };
+  }
+
   connect();
 </script>
 </body>

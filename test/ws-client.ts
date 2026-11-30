@@ -11,12 +11,13 @@ ws.onmessage = (e) => {
   n++;
   const m = JSON.parse(String(e.data));
   const sw = m.state?.switch?.["0"];
+  const mach = m.machine ?? {};
   console.log(
     `[test] Msg ${n}: shelly.connected=${m.shelly?.connected} ` +
-    `apower=${sw?.apower} output=${sw?.output} kWh=${(sw?.aenergy?.total / 1000)?.toFixed?.(3)} ` +
-    `temp=${m.state?.temperature?.["0"]?.tC} rssi=${m.state?.wifi?.rssi} history=${m.history?.length}`,
+    `state=${mach.state} runMs=${mach.runMs} alarm=${mach.alarmActive} ` +
+    `apower=${sw?.apower} kWh=${(sw?.aenergy?.total / 1000)?.toFixed?.(3)} history=${m.history?.length}`,
   );
-  if (n >= 3) {
+  if (n >= Number(process.env.TEST_MSGS ?? 3)) {
     ws.close();
     process.exit(0);
   }

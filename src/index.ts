@@ -2,6 +2,7 @@ import express from "express";
 import http from "node:http";
 import path from "node:path";
 import { WebSocketServer } from "ws";
+import { MachineTracker, type MachineSnapshot, type MachineState } from "./machine";
 
 // Bun lädt .env automatisch in process.env
 const SHELLY_IP = (process.env.SHELLY_PLUG_IP ?? "").trim();
@@ -12,6 +13,13 @@ const SERVER_HOST = (process.env.SERVER_HOST_ADDRESS ?? "0.0.0.0").trim();
 const SERVER_PORT = Number(process.env.SERVER_HOST_PORT ?? 3000);
 
 const HISTORY_LIMIT = 900; // 15 Minuten bei 1 Sample/s
+
+// Waschmaschinen-Erkennung – Schwellwerte per .env überschreibbar
+const machine = new MachineTracker({
+  runningWatts: Number(process.env.WASH_RUNNING_WATTS ?? 15),
+  doneQuietMs: Number(process.env.WASH_DONE_QUIET_MS ?? 7 * 60_000),
+  minRunMs: Number(process.env.WASH_MIN_RUN_MS ?? 60_000),
+});
 
 type Json = Record<string, unknown>;
 
@@ -129,19 +137,51 @@ function connectShelly() {
 
 connectShelly();
 
-// 1-Sekunden-Tick: History befüllen (damit der Chart auch bei konstantem Verbrauch läuft)
+// 1-Sekunden-Tick: History + Zustandserkennung der Waschmaschine
 setInterval(() => {
+  const now = Date.now();
   const p = currentPower();
+
   if (typeof p === "number") {
-    history.push({ t: Date.now(), power: p });
+    history.push({ t: now, power: p });
     if (history.length > HISTORY_LIMIT) history = history.slice(-HISTORY_LIMIT);
     if (p !== lastLoggedPower) {
       lastLoggedPower = p;
       console.log(`[shelly] ${p.toFixed(1)} W`);
     }
   }
+
+  // Ohne Verbindung zum Plug wird nichts entschieden – ein Verbindungsabbruch
+  // darf nicht als "Maschine fertig" missdeutet werden.
+  if (shellyConnected && typeof p === "number") {
+    const before = machine.snapshot(now).state;
+    machine.update(p, now);
+    const after = machine.snapshot(now);
+    if (after.state !== before) logMachineTransition(before, after);
+  }
+
   broadcast();
 }, 1_000);
+
+function logMachineTransition(before: MachineState, after: MachineSnapshot) {
+  if (after.state === "running" && before !== "running") {
+    console.log(`[machine] Lauf erkannt (>= ${after.config.runningWatts} W).`);
+  } else if (after.state === "settling") {
+    console.log("[machine] keine Last mehr – warte auf Stillezeit.");
+  } else if (after.state === "done") {
+    console.log(`[machine] fertig nach ${formatDuration(after.runMs)} – Alarm bis zur Quittung.`);
+  } else {
+    console.log("[machine] wieder aus (Lauf zu kurz).");
+  }
+}
+
+function formatDuration(ms: number): string {
+  const total = Math.round(ms / 1000);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  return h > 0 ? `${h} h ${m} min` : `${m} min ${s} s`;
+}
 
 // ---------- HTTP-Server (Express) + WebSocket für den Browser ----------
 
@@ -152,6 +192,13 @@ app.get("/api/status", (_req, res) => {
   res.json(payload());
 });
 
+app.post("/api/acknowledge", (_req, res) => {
+  machine.acknowledge();
+  console.log("[machine] Alarm quittiert.");
+  broadcast();
+  res.json(payload());
+});
+
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server, path: "/ws" });
 
@@ -159,6 +206,7 @@ function payload() {
   return {
     type: "status",
     shelly: { connected: shellyConnected, lastEventAt, url: SHELLY_WS_URL },
+    machine: machine.snapshot(),
     state,
     history,
   };

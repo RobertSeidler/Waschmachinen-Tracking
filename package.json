@@ -6,6 +6,7 @@
   "scripts": {
     "start": "bun run src/index.ts",
     "dev": "bun run --watch src/index.ts",
+    "test": "bun test",
     "mock": "bun run test/mock-shelly.ts",
     "test:client": "bun run test/ws-client.ts"
   },

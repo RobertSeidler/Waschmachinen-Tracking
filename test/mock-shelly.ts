@@ -61,9 +61,26 @@ wss.on("connection", (ws) => {
 
 let currentPower = 3.2;
 let phase: "standby" | "heating" = "standby";
-setInterval(() => {
-  phase = phase === "standby" ? "heating" : "standby";
-  console.log(`[mock] Phase -> ${phase}`);
-}, 8000);
 
-console.log(`[mock] Shelly-Mock läuft auf ws://127.0.0.1:${PORT}/rpc`);
+// MOCK_MODE=once  -> einmal heizen, danach dauerhaft aus (für Fertig-Alarm-Tests)
+// MOCK_MODE=cycle -> dauerhaft zwischen Standby und Heizen wechseln (Default)
+const MODE = (process.env.MOCK_MODE ?? "cycle") as "cycle" | "once";
+const PHASE_MS = Number(process.env.MOCK_PHASE_MS ?? 8000);
+
+if (MODE === "cycle") {
+  setInterval(() => {
+    phase = phase === "standby" ? "heating" : "standby";
+    console.log(`[mock] Phase -> ${phase}`);
+  }, PHASE_MS);
+} else {
+  setTimeout(() => {
+    phase = "heating";
+    console.log(`[mock] Phase -> heating (einziger Lauf, ${PHASE_MS} ms)`);
+  }, 2000);
+  setTimeout(() => {
+    phase = "standby";
+    console.log("[mock] Phase -> standby (Maschine fertig, bleibt aus)");
+  }, 2000 + PHASE_MS);
+}
+
+console.log(`[mock] Shelly-Mock läuft auf ws://127.0.0.1:${PORT}/rpc (Modus: ${MODE})`);
