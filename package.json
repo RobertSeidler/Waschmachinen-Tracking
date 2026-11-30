@@ -1,12 +1,24 @@
 {
   "name": "shelly-waschmachine-tracking",
-  "module": "index.ts",
+  "module": "src/index.ts",
   "type": "module",
   "private": true,
+  "scripts": {
+    "start": "bun run src/index.ts",
+    "dev": "bun run --watch src/index.ts",
+    "mock": "bun run test/mock-shelly.ts",
+    "test:client": "bun run test/ws-client.ts"
+  },
   "devDependencies": {
-    "@types/bun": "latest"
+    "@types/bun": "latest",
+    "@types/express": "^5.0.6",
+    "@types/ws": "^8.18.2"
   },
   "peerDependencies": {
     "typescript": "^5"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "ws": "^8.23.1"
   }
 }

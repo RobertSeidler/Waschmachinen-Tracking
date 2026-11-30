@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shelly Plug M Gen3 – Live</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #171a21;
+    --text: #e8e8e8;
+    --muted: #8a8f9c;
+    --accent: #4da3ff;
+    --on: #3ddc84;
+    --off: #6b7280;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 24px 16px;
+  }
+  main { width: 100%; max-width: 760px; }
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
+  }
+  h1 { font-size: 1.2rem; margin: 0; font-weight: 600; }
+  .badge {
+    padding: 4px 12px;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 600;
+  }
+  .badge.on { background: rgba(61, 220, 132, 0.15); color: var(--on); }
+  .badge.off { background: rgba(107, 114, 128, 0.2); color: var(--off); }
+  .power {
+    background: var(--panel);
+    border-radius: 16px;
+    padding: 28px 24px;
+    text-align: center;
+    margin-bottom: 16px;
+  }
+  #watts { font-size: 3.5rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+  .unit { color: var(--muted); margin-top: 4px; }
+  .relay { margin-top: 12px; font-weight: 600; font-size: 0.95rem; }
+  .relay.on { color: var(--on); }
+  .relay.off { color: var(--off); }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  .card {
+    background: var(--panel);
+    border-radius: 12px;
+    padding: 12px 14px;
+  }
+  .card label {
+    display: block;
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+  .card span { font-size: 1.15rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+  canvas {
+    width: 100%;
+    height: 220px;
+    background: var(--panel);
+    border-radius: 12px;
+    display: block;
+  }
+  .chart-title {
+    color: var(--muted);
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin: 0 0 6px 2px;
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Waschmaschine &middot; Shelly Plug M Gen3</h1>
+    <span id="badge" class="badge off">Shelly getrennt</span>
+  </header>
+
+  <section class="power">
+    <div id="watts">&ndash;</div>
+    <div class="unit">Watt</div>
+    <div id="relay" class="relay off">Relay: &ndash;</div>
+  </section>
+
+  <section class="grid">
+    <div class="card"><label>Energie gesamt</label><span id="kwh">&ndash;</span></div>
+    <div class="card"><label>Spannung</label><span id="volt">&ndash;</span></div>
+    <div class="card"><label>Strom</label><span id="amp">&ndash;</span></div>
+    <div class="card"><label>Temperatur</label><span id="temp">&ndash;</span></div>
+    <div class="card"><label>WLAN (RSSI)</label><span id="rssi">&ndash;</span></div>
+    <div class="card"><label>Zuletzt empfangen</label><span id="last">&ndash;</span></div>
+  </section>
+
+  <p class="chart-title">Leistungsverlauf (letzte 15 Min)</p>
+  <canvas id="chart"></canvas>
+</main>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  let ws;
+
+  function connect() {
+    ws = new WebSocket(`${proto}://${location.host}/ws`);
+    ws.onmessage = (e) => render(JSON.parse(e.data));
+    ws.onclose = () => {
+      $("badge").textContent = "Server getrennt – verbinde neu …";
+      $("badge").className = "badge off";
+      setTimeout(connect, 2000);
+    };
+  }
+
+  function fmt(n, digits = 1, unit = "") {
+    return typeof n === "number" ? n.toFixed(digits) + unit : "–";
+  }
+
+  function render(m) {
+    const sw = (m.state && m.state.switch && m.state.switch["0"]) || {};
+    const temp = m.state && m.state.temperature && m.state.temperature["0"];
+    const rssi = m.state && m.state.wifi && m.state.wifi.rssi;
+
+    $("badge").textContent = m.shelly.connected ? "Shelly verbunden" : "Shelly getrennt";
+    $("badge").className = "badge " + (m.shelly.connected ? "on" : "off");
+
+    $("watts").textContent = fmt(sw.apower, 1);
+    const on = sw.output === true;
+    $("relay").textContent = "Relay: " + (sw.output === undefined ? "–" : on ? "AN" : "AUS");
+    $("relay").className = "relay " + (on ? "on" : "off");
+
+    $("kwh").textContent = sw.aenergy && typeof sw.aenergy.total === "number"
+      ? (sw.aenergy.total / 1000).toFixed(3) + " kWh" : "–";
+    $("volt").textContent = fmt(sw.voltage, 1, " V");
+    $("amp").textContent = fmt(sw.current, 2, " A");
+    $("temp").textContent = temp && typeof temp.tC === "number" ? temp.tC.toFixed(1) + " °C" : "–";
+    $("rssi").textContent = typeof rssi === "number" ? rssi + " dBm" : "–";
+    $("last").textContent = m.shelly.lastEventAt
+      ? new Date(m.shelly.lastEventAt).toLocaleTimeString("de-DE") : "–";
+
+    drawChart(m.history || []);
+  }
+
+  function drawChart(hist) {
+    const canvas = $("chart");
+    const dpr = window.devicePixelRatio || 1;
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+    }
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    if (hist.length < 2) return;
+
+    const maxP = Math.max(100, ...hist.map((p) => p.power)) * 1.1;
+    const t0 = hist[0].t, t1 = hist[hist.length - 1].t;
+    const span = Math.max(1, t1 - t0);
+    const pad = 8;
+
+    ctx.strokeStyle = "#4da3ff";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    hist.forEach((p, i) => {
+      const x = pad + ((p.t - t0) / span) * (w - 2 * pad);
+      const y = h - pad - (p.power / maxP) * (h - 2 * pad);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+
+    ctx.fillStyle = "#8a8f9c";
+    ctx.font = "11px system-ui, sans-serif";
+    ctx.fillText(maxP.toFixed(0) + " W", pad, pad + 4);
+    ctx.fillText("0 W", pad, h - pad);
+    const now = new Date(t1).toLocaleTimeString("de-DE");
+    const ago = new Date(t0).toLocaleTimeString("de-DE");
+    ctx.fillText(now, w - pad - ctx.measureText(now).width, h - pad);
+    ctx.fillText(ago, pad, h - pad);
+  }
+
+  window.addEventListener("resize", () => {});
+  connect();
+</script>
+</body>
+</html>
