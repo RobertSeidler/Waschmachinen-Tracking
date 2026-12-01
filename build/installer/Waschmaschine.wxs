@@ -17,7 +17,7 @@
   <Package
       Name="Waschmaschinen-Erkennung"
       Manufacturer="shelly-waschmachine-tracking"
-      Version="1.0.5"
+      Version="1.0.6"
       UpgradeCode="7F1C42B4-9C1D-4C1E-9E4A-5B2D7C3A1F60"
       Scope="perMachine"
       Compressed="yes">

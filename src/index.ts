@@ -96,10 +96,25 @@ function currentPower(): number | undefined {
   return typeof p === "number" ? p : undefined;
 }
 
-// ---------- Shelly WebSocket-Client (Push statt Polling) ----------
+// ---------- Shelly WebSocket-Client ----------
+// Der Plug M Gen3 schickt von sich aus keine NotifyStatus-Ereignisse (gemessen:
+// 100 s ohne eine einzige Benachrichtigung, während die Leistung schwankte).
+// Deshalb wird der Status jede Sekunde über dieselbe Verbindung abgefragt;
+// eintreffende NotifyStatus werden zusätzlich eingemischt.
 
 let shelly: WebSocket | null = null;
-let pingTimer: ReturnType<typeof setInterval> | undefined;
+let pollTimer: ReturnType<typeof setInterval> | undefined;
+let requestId = 0;
+
+const POLL_INTERVAL_MS = 1_000;
+
+function requestStatus() {
+  try {
+    shelly?.send(JSON.stringify({ id: ++requestId, method: "Shelly.GetStatus" }));
+  } catch {
+    // Verbindung wird über onclose/onerror behandelt
+  }
+}
 
 function connectShelly() {
   if (!SHELLY_WS_URL) {
@@ -113,15 +128,8 @@ function connectShelly() {
   shelly.onopen = () => {
     shellyConnected = true;
     lastEventAt = Date.now();
-    // Vollstatus einmalig anfordern, danach pusht der Plug Änderungen als NotifyStatus
-    shelly!.send(JSON.stringify({ id: 1, method: "Shelly.GetStatus" }));
-    pingTimer = setInterval(() => {
-      try {
-        shelly?.send(JSON.stringify({ id: Date.now(), method: "Shelly.Ping" }));
-      } catch {
-        // Verbindung wird über onclose/onerror behandelt
-      }
-    }, 25_000);
+    requestStatus();
+    pollTimer = setInterval(requestStatus, POLL_INTERVAL_MS);
     console.log("[shelly] verbunden.");
     broadcast();
   };
@@ -132,7 +140,8 @@ function connectShelly() {
       const msg = JSON.parse(String(ev.data));
       if (msg.method === "NotifyStatus" && msg.params) {
         mergeInto(state, normalize(msg.params) as Json);
-      } else if (msg.result && typeof msg.result === "object") {
+      } else if (msg.result && typeof msg.result === "object" && Object.keys(msg.result).length > 0) {
+        // Antwort auf Shelly.GetStatus: vollständiger Zustand
         state = normalize(msg.result) as Json;
       }
     } catch (err) {
@@ -144,7 +153,7 @@ function connectShelly() {
   shelly.onclose = () => {
     if (shellyConnected) console.log("[shelly] Verbindung getrennt – Reconnect in 5 s.");
     shellyConnected = false;
-    clearInterval(pingTimer);
+    clearInterval(pollTimer);
     broadcast();
     setTimeout(connectShelly, 5_000);
   };

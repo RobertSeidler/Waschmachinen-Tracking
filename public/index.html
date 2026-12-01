@@ -150,7 +150,7 @@
       <div class="card"><label>Leistung</label><span id="watt">&ndash;</span></div>
       <div class="card"><label>Ohne Last seit</label><span id="quiet">&ndash;</span></div>
       <div class="card"><label>Energie gesamt</label><span id="kwh">&ndash;</span></div>
-      <div class="card"><label>Temperatur</label><span id="temp">&ndash;</span></div>
+      <div class="card"><label>Plug-Temperatur</label><span id="temp">&ndash;</span></div>
     </div>
     <canvas id="chart"></canvas>
   </section>
@@ -246,7 +246,8 @@
 
     const mach = m.machine || {};
     const sw = (m.state && m.state.switch && m.state.switch["0"]) || {};
-    const swTemp = m.state && m.state.temperature && m.state.temperature["0"];
+    // Die Temperatur des Plug steckt in switch:0.temperature.
+    const swTemp = sw.temperature || (m.state && m.state.temperature && m.state.temperature["0"]);
 
     if (mach.state === "done" && mach.alarmActive) {
       show("view-done");
@@ -274,8 +275,10 @@
 
       $("watt").textContent = fmtNum(sw.apower, 1, " W");
       $("quiet").textContent = fmtDur(mach.quietMs || 0);
-      $("kwh").textContent = sw.aenergy && typeof sw.aenergy.total === "number"
-        ? (sw.aenergy.total / 1000).toFixed(3) + " kWh" : "–";
+      // aenergy.total kommt in Wh – unter 1 kWh in Wh anzeigen.
+      const wh = sw.aenergy && sw.aenergy.total;
+      $("kwh").textContent = typeof wh === "number"
+        ? (wh < 1000 ? wh.toFixed(1) + " Wh" : (wh / 1000).toFixed(2) + " kWh") : "–";
       $("temp").textContent = swTemp && typeof swTemp.tC === "number" ? swTemp.tC.toFixed(1) + " °C" : "–";
       drawChart(m.history || []);
       return;

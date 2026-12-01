@@ -1,8 +1,14 @@
 # shelly-waschmachine-tracking
 
-Express-Server (Bun), der per WebSocket (`ws://<shelly-ip>/rpc`) Push-Events
-(`NotifyStatus`) von einem Shelly Plug M Gen3 empfängt, daraus den Zustand der
+Express-Server (Bun), der per WebSocket (`ws://<shelly-ip>/rpc`) jede Sekunde
+`Shelly.GetStatus` von einem Shelly Plug M Gen3 abfragt, daraus den Zustand der
 Waschmaschine ableitet und bei Programmende einen Alarm auslöst.
+
+Abfrage statt Push: der Plug M Gen3 (Firmware 2.2.0) schickt von sich aus keine
+`NotifyStatus`-Ereignisse – gemessen über 100 s, in denen die Leistung zwischen
+1,4 und 2,3 W schwankte, ohne eine einzige Benachrichtigung. Ohne eigene Abfrage
+bliebe der Zustand auf dem Stand der Verbindung stehen. Eintreffende
+`NotifyStatus` werden weiterhin eingemischt, falls eine Firmware sie doch sendet.
 
 ## Zustandserkennung
 

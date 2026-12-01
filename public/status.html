@@ -113,7 +113,7 @@
     <div class="card"><label>Energie gesamt</label><span id="kwh">&ndash;</span></div>
     <div class="card"><label>Spannung</label><span id="volt">&ndash;</span></div>
     <div class="card"><label>Strom</label><span id="amp">&ndash;</span></div>
-    <div class="card"><label>Temperatur</label><span id="temp">&ndash;</span></div>
+    <div class="card"><label>Plug-Temperatur</label><span id="temp">&ndash;</span></div>
     <div class="card"><label>WLAN (RSSI)</label><span id="rssi">&ndash;</span></div>
     <div class="card"><label>Zuletzt empfangen</label><span id="last">&ndash;</span></div>
   </section>
@@ -160,7 +160,9 @@
 
   function render(m) {
     const sw = (m.state && m.state.switch && m.state.switch["0"]) || {};
-    const temp = m.state && m.state.temperature && m.state.temperature["0"];
+    // Die Temperatur des Plug steckt in switch:0.temperature, nicht in einem
+    // eigenen temperature:0-Component.
+    const temp = sw.temperature || (m.state && m.state.temperature && m.state.temperature["0"]);
     const rssi = m.state && m.state.wifi && m.state.wifi.rssi;
 
     $("badge").textContent = m.shelly.connected ? "Plug verbunden" : "Plug getrennt";
@@ -178,8 +180,11 @@
     $("machine").innerHTML = `Zustand: <b>${label}</b> &middot; Laufzeit ${fmtDur(mach.runMs || 0)}`
       + (mach.state === "settling" ? ` &middot; ohne Last ${fmtDur(mach.quietMs || 0)}` : "");
 
-    $("kwh").textContent = sw.aenergy && typeof sw.aenergy.total === "number"
-      ? (sw.aenergy.total / 1000).toFixed(3) + " kWh" : "–";
+    // aenergy.total kommt in Wh – unter 1 kWh in Wh anzeigen, sonst würde
+    // schon ein halbes Wattstündchen als "0.000 kWh" erscheinen.
+    const wh = sw.aenergy && sw.aenergy.total;
+    $("kwh").textContent = typeof wh === "number"
+      ? (wh < 1000 ? wh.toFixed(1) + " Wh" : (wh / 1000).toFixed(2) + " kWh") : "–";
     $("volt").textContent = fmt(sw.voltage, 1, " V");
     $("amp").textContent = fmt(sw.current, 2, " A");
     $("temp").textContent = temp && typeof temp.tC === "number" ? temp.tC.toFixed(1) + " °C" : "–";
@@ -203,7 +208,9 @@
     ctx.clearRect(0, 0, w, h);
     if (hist.length < 2) return;
 
-    const maxP = Math.max(100, ...hist.map((p) => p.power)) * 1.1;
+    // Skala unten offen halten, sonst verschwindet der Standby-Verbrauch
+    // (1–2 W) als Strich auf der Nulllinie.
+    const maxP = Math.max(10, ...hist.map((p) => p.power)) * 1.1;
     const t0 = hist[0].t, t1 = hist[hist.length - 1].t;
     const span = Math.max(1, t1 - t0);
     const pad = 8;
