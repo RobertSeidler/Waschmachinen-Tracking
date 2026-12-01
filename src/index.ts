@@ -86,20 +86,25 @@ function currentPower(): number | undefined {
 }
 
 // ---------- Shelly WebSocket-Client ----------
-// Der Plug M Gen3 schickt von sich aus keine NotifyStatus-Ereignisse (gemessen:
-// 100 s ohne eine einzige Benachrichtigung, während die Leistung schwankte).
-// Deshalb wird der Status jede Sekunde über dieselbe Verbindung abgefragt;
-// eintreffende NotifyStatus werden zusätzlich eingemischt.
+// Der Plug schickt NotifyStatus-Ereignisse, sobald ein Frame mit "src" gesendet
+// wurde – ohne src gilt die Verbindung als anonym und es kommt nichts an. "src"
+// ist eine frei wählbare Kennung des Clients, an die der Plug seine
+// Benachrichtigungen adressiert (seine eigenen Frames tragen "dst": <src>).
+//
+// Hauptweg ist damit der Push. Zusätzlich wird selten der Vollstatus geholt:
+// als Sicherheitsnetz, falls Benachrichtigungen ausbleiben, und damit sich der
+// Zustand nach einem Reconnect sicher füllt.
 
 let shelly: WebSocket | null = null;
 let pollTimer: ReturnType<typeof setInterval> | undefined;
 let requestId = 0;
 
-const POLL_INTERVAL_MS = 1_000;
+const SHELLY_SRC = "waschmaschine";
+const FALLBACK_POLL_MS = 60_000;
 
 function requestStatus() {
   try {
-    shelly?.send(JSON.stringify({ id: ++requestId, method: "Shelly.GetStatus" }));
+    shelly?.send(JSON.stringify({ id: ++requestId, src: SHELLY_SRC, method: "Shelly.GetStatus" }));
   } catch {
     // Verbindung wird über onclose/onerror behandelt
   }
@@ -117,8 +122,9 @@ function connectShelly() {
   shelly.onopen = () => {
     shellyConnected = true;
     lastEventAt = Date.now();
+    // Registriert src und holt den Vollstatus; danach kommen Änderungen als Push.
     requestStatus();
-    pollTimer = setInterval(requestStatus, POLL_INTERVAL_MS);
+    pollTimer = setInterval(requestStatus, FALLBACK_POLL_MS);
     console.log("[shelly] verbunden.");
     broadcast();
   };
@@ -129,6 +135,8 @@ function connectShelly() {
       const msg = JSON.parse(String(ev.data));
       if (msg.method === "NotifyStatus" && msg.params) {
         mergeInto(state, normalize(msg.params) as Json);
+      } else if (msg.method === "NotifyFullStatus" && msg.params) {
+        state = normalize(msg.params) as Json;
       } else if (msg.result && typeof msg.result === "object" && Object.keys(msg.result).length > 0) {
         // Antwort auf Shelly.GetStatus: vollständiger Zustand
         state = normalize(msg.result) as Json;
