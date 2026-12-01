@@ -268,6 +268,15 @@ app.get("/status", (_req, res) => {
   res.sendFile(path.join(PUBLIC_DIR, "status.html"));
 });
 
+// Favicon: dasselbe Waschmaschinen-Symbol wie im Infobereich (Tray-Icon des
+// Agenten). Bewusst keine zweite Kopie im public-Ordner, damit es nur eine
+// Quelle für das Symbol gibt – der Installer legt sie unter agent/ ab.
+app.get("/favicon.ico", (_req, res) => {
+  res.sendFile(path.join(PUBLIC_DIR, "..", "agent", "waschmaschine.ico"), (err) => {
+    if (err && !res.headersSent) res.status(404).end();
+  });
+});
+
 app.get("/api/status", (_req, res) => {
   res.json(payload());
 });
