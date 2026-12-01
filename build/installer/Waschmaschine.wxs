@@ -17,7 +17,7 @@
   <Package
       Name="Waschmaschinen-Erkennung"
       Manufacturer="shelly-waschmachine-tracking"
-      Version="1.0.1"
+      Version="1.0.5"
       UpgradeCode="7F1C42B4-9C1D-4C1E-9E4A-5B2D7C3A1F60"
       Scope="perMachine"
       Compressed="yes">
@@ -30,6 +30,11 @@
     <Property Id="SHELLY_PLUG_PORT" Value="80" />
 
     <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+
+    <!-- Hinweis auf der Abschlussseite: der Alarm-Agent startet erst bei der
+         nächsten Anmeldung, deshalb den Neustart empfehlen. -->
+    <Property Id="WIXUI_EXITDIALOGOPTIONALTEXT"
+              Value="Empfohlen:&#xD;&#xA;Computer neu starten oder ab- und wieder anmelden.&#xD;&#xA;Erst danach erscheint das Waschmaschinen-Symbol im Infobereich." />
 
     <UI>
       <Dialog Id="ShellyConfigDlg" Width="370" Height="270" Title="[ProductName]" NoMinimize="yes">
@@ -107,6 +112,7 @@
     <ComponentGroup Id="Oberflaeche" Directory="PUBLICDIR">
       <Component Id="Website" Guid="9B3D5F82-1A6C-4D7E-B52F-6E8C1A4D9F03">
         <File Id="IndexHtml" Source="build\dist\public\index.html" KeyPath="yes" />
+        <File Id="StatusHtml" Source="build\dist\public\status.html" />
       </Component>
     </ComponentGroup>
 
@@ -116,6 +122,8 @@
         <File Id="AcknowledgePs1" Source="build\dist\agent\acknowledge.ps1" />
         <File Id="StartAgentCmd" Source="build\dist\agent\start-agent.cmd" />
         <File Id="AcknowledgeCmd" Source="build\dist\agent\acknowledge.cmd" />
+        <!-- Tray-Icon (MDI "washing-machine", Apache-2.0) -->
+        <File Id="AgentIcon" Source="build\dist\agent\waschmaschine.ico" />
       </Component>
     </ComponentGroup>
 
@@ -146,7 +154,7 @@
           Key="Software\Microsoft\Windows\CurrentVersion\Run"
           Name="WaschmaschineAlarmAgent"
           Type="string"
-          Value="powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File &quot;[INSTALLFOLDER]agent\waschmaschine-agent.ps1&quot;"
+          Value="powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File &quot;[INSTALLFOLDER]agent\waschmaschine-agent.ps1&quot;"
           KeyPath="yes" />
     </Component>
 

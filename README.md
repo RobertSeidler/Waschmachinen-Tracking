@@ -63,6 +63,24 @@ Drei Kanäle, unabhängig voneinander:
    alarmiert per Ton + Windows-Toast, solange der Alarm nicht quittiert ist.
    Quittieren: `agent/acknowledge.cmd`, `agent/acknowledge.ps1` oder Website.
 
+### Tray-Icon
+
+Der Alarm-Agent zeigt ein Icon im Infobereich. Farbe und Tooltip spiegeln den
+Zustand: grau = Dienst/Plug nicht erreichbar, grün = läuft, gelb = keine Last mehr
+(prüft Fertig-Erkennung), rot = fertig/Alarm.
+
+| Bedienung | Wirkung |
+|---|---|
+| Doppelklick / Klick links | Website öffnen |
+| Menü → Website öffnen | Website öffnen |
+| Menü → Alarm quittieren | Alarm am Server quittieren |
+| Menü → Dienst beenden / starten | Dienst stoppen bzw. starten (UAC) |
+| Menü → Autostart deaktivieren / aktivieren | Dienst auf „Deaktiviert" bzw. „Automatisch" setzen (UAC) |
+| Menü → Agent beenden | Tray-Agent schließen (startet bei der nächsten Anmeldung wieder) |
+
+Dienst-Aktionen brauchen Administratorrechte und lösen daher eine UAC-Abfrage aus.
+Ohne Tray (z. B. für Tests) läuft der Agent mit `-NoTray`.
+
 ## Windows-Dienst und Installer
 
 | Baustein | Aufgabe |
@@ -97,6 +115,13 @@ bun run build:dist     # nur Verteilerordner, ohne MSI
   `ShellyPort`) – über „Ändern" in Apps & Features jederzeit korrigierbar
 - richtet den Dienst `WaschmaschineTracking` ein (Autostart, Neustart bei Absturz)
 - trägt den Alarm-Agenten in `HKLM\...\CurrentVersion\Run` ein (Start bei Anmeldung)
+- empfiehlt auf der Abschlussseite einen Neustart: der Agent startet erst bei der
+  nächsten Anmeldung, vorher fehlt sein Symbol im Infobereich. Ein Neustart ist
+  dafür nicht zwingend – Ab- und Anmelden genügt.
+
+Der Run-Key wird von Windows ausschließlich bei der Anmeldung ausgewertet. Das MSI
+startet den Agenten deshalb nicht selbst: Custom Actions laufen als SYSTEM in
+Session 0, ein dort gestartetes Tray-Programm erscheint nie in der Benutzersitzung.
 
 Der Server liest die Werte in dieser Reihenfolge: Umgebungsvariable / `.env` →
 Registry → Default. So bleiben Entwicklung und Handbetrieb unverändert, während der
@@ -134,7 +159,9 @@ WASH_DONE_QUIET_MS=5000 WASH_MIN_RUN_MS=1000 bun run start
 
 ## API des Servers
 
-- `GET /` – Live-Webseite (pusht per WebSocket auf `/ws`)
+- `GET /` – Alarmseite, die auch den Live-Zustand zeigt (pusht per WebSocket auf `/ws`)
+- `GET /status` – Live-Statusseite mit den Rohdaten des Plug (Leistung, Spannung,
+  Strom, Energie, Temperatur, WLAN, Leistungsverlauf), verlinkt von der Startseite
 - `GET /api/status` – Shelly-Status, Maschinenzustand und Verlauf als JSON
 - `POST /api/acknowledge` – quittiert den Alarm
 

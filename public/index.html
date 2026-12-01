@@ -38,6 +38,9 @@
   .badge.on { background: rgba(61, 220, 132, 0.15); color: var(--on); }
   .badge.off { background: rgba(107, 114, 128, 0.2); color: var(--off); }
   .hidden { display: none !important; }
+  header nav { display: flex; align-items: center; gap: 12px; }
+  .link { color: var(--accent); font-size: 0.82rem; font-weight: 600; text-decoration: none; }
+  .link:hover { text-decoration: underline; }
   button {
     font: inherit;
     border: 0;
@@ -126,7 +129,10 @@
 <main>
   <header>
     <span id="conn" class="badge off">&ndash;</span>
-    <button id="unlock" class="ghost hidden">Alarm-Ton aktivieren</button>
+    <nav>
+      <a class="link" href="/status">Live-Status</a>
+      <button id="unlock" class="ghost hidden">Alarm-Ton aktivieren</button>
+    </nav>
   </header>
 
   <section id="view-idle" class="view">

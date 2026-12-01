@@ -231,6 +231,11 @@ const PUBLIC_DIR =
 console.log(`[web] Dateien aus: ${PUBLIC_DIR}`);
 app.use(express.static(PUBLIC_DIR));
 
+// Live-Statusseite mit den Rohdaten des Plug; die Startseite ist die Alarmseite.
+app.get("/status", (_req, res) => {
+  res.sendFile(path.join(PUBLIC_DIR, "status.html"));
+});
+
 app.get("/api/status", (_req, res) => {
   res.json(payload());
 });

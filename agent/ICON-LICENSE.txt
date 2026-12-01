@@ -1,0 +1,9 @@
+Icon: "washing-machine" aus Material Design Icons (Pictogrammers)
+Quelle: https://pictogrammers.com/library/mdi/icon/washing-machine/
+Bezogen über: https://api.iconify.design/mdi/washing-machine.svg
+
+Lizenz: Apache License 2.0
+https://www.apache.org/licenses/LICENSE-2.0
+
+Das Icon wurde lediglich eingefärbt (#4DA3FF) und in das ICO-Format
+(16/32/48/256 px) überführt. Es wird unverändert im Tray-Agenten verwendet.
