@@ -24,7 +24,6 @@ Copy-Item -Path (Join-Path $root "public") -Destination $dist -Recurse
 Copy-Item -Path (Join-Path $root "agent")   -Destination $dist -Recurse
 Copy-Item -Path (Join-Path $buildDir "WaschmaschineDienst.xml") -Destination $dist
 Copy-Item -Path (Join-Path $buildDir "tools\WinSW-x64.exe") -Destination (Join-Path $dist "WaschmaschineDienst.exe")
-Copy-Item -Path (Join-Path $buildDir "templates\.env") -Destination (Join-Path $dist ".env")
 
 if ($SkipInstaller) {
   Write-Host "== Fertig (ohne Installer): $dist =="
@@ -32,11 +31,15 @@ if ($SkipInstaller) {
 }
 
 if (-not (Test-Path $wix)) {
-  throw "WiX nicht gefunden: $wix – vorher 'dotnet tool install --tool-path build/tools/wix wix' ausführen."
+  throw "WiX nicht gefunden: $wix – vorher 'dotnet tool install --tool-path build/tools/wix wix --version 5.0.2' ausführen."
 }
 
 Write-Host "== MSI bauen =="
-& $wix build (Join-Path $buildDir "installer\Waschmaschine.wxs") -o (Join-Path $dist "WaschmaschineSetup.msi")
+$uiExt = Join-Path $buildDir "tools\wix\extensions\WixToolset.UI.wixext.dll"
+if (-not (Test-Path $uiExt)) {
+  throw "UI-Erweiterung fehlt: $uiExt (NuGet-Paket WixToolset.UI.wixext nach build/tools/wix/extensions entpacken)."
+}
+& $wix build (Join-Path $buildDir "installer\Waschmaschine.wxs") -arch x64 -ext $uiExt -o (Join-Path $dist "WaschmaschineSetup.msi")
 if ($LASTEXITCODE -ne 0) { throw "wix build fehlgeschlagen" }
 
 Write-Host "== Fertig: $(Join-Path $dist 'WaschmaschineSetup.msi') =="

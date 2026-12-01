@@ -22,7 +22,7 @@ param(
 $ErrorActionPreference = "SilentlyContinue"
 
 function Get-ServerPort {
-  param([int]$Fallback = 3000)
+  param([int]$Fallback = 3210)
   $envFile = Join-Path $PSScriptRoot ".env"
   if (Test-Path $envFile) {
     $line = Get-Content -Path $envFile |

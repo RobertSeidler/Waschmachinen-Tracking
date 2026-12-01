@@ -1,21 +1,67 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   MSI-Installer: installiert die Erkennung als Windows-Dienst (über den
-  WinSW-Wrapper) und legt den Alarm-Agenten in den Autostart.
+  WinSW-Wrapper), fragt IP und Port des Shelly ab und legt den Alarm-Agenten
+  in den Autostart.
+
+  Die Eingaben werden als Registry-Werte unter HKLM\Software\WaschmaschineTracking
+  abgelegt; der Server liest sie dort (Umgebungsvariablen/.env haben Vorrang).
+  Bewusst ohne Custom Action: deklarative MSI-Mittel können nicht mit 1721/1722
+  fehlschlagen.
+
   Bauen: build/build.ps1   (WiX 5 lokal in build/tools/wix)
 -->
-<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
 
   <Package
       Name="Waschmaschinen-Erkennung"
       Manufacturer="shelly-waschmachine-tracking"
-      Version="1.0.0"
+      Version="1.0.1"
       UpgradeCode="7F1C42B4-9C1D-4C1E-9E4A-5B2D7C3A1F60"
       Scope="perMachine"
       Compressed="yes">
 
     <MajorUpgrade DowngradeErrorMessage="Eine neuere Version ist bereits installiert." />
     <MediaTemplate EmbedCab="yes" />
+
+    <!-- Werte aus dem Installationsdialog -->
+    <Property Id="SHELLY_PLUG_IP" Value="192.168.1.50" />
+    <Property Id="SHELLY_PLUG_PORT" Value="80" />
+
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+
+    <UI>
+      <Dialog Id="ShellyConfigDlg" Width="370" Height="270" Title="[ProductName]" NoMinimize="yes">
+        <Control Id="Title" Type="Text" X="15" Y="6" Width="340" Height="15"
+                 Transparent="yes" NoPrefix="yes"
+                 Text="{\WixUI_Font_Title}Shelly Plug M Gen3" />
+        <Control Id="Description" Type="Text" X="25" Y="23" Width="320" Height="15"
+                 Transparent="yes" NoPrefix="yes"
+                 Text="Bitte IP-Adresse und Port des Plug eintragen." />
+        <Control Id="IpLabel" Type="Text" X="25" Y="62" Width="110" Height="15" Text="IP-Adresse:" />
+        <Control Id="IpEdit" Type="Edit" X="140" Y="60" Width="200" Height="18"
+                 Property="SHELLY_PLUG_IP" Text="[SHELLY_PLUG_IP]" />
+        <Control Id="PortLabel" Type="Text" X="25" Y="92" Width="110" Height="15" Text="Port:" />
+        <Control Id="PortEdit" Type="Edit" X="140" Y="90" Width="80" Height="18"
+                 Property="SHELLY_PLUG_PORT" Text="[SHELLY_PLUG_PORT]" />
+        <Control Id="Hint" Type="Text" X="25" Y="118" Width="320" Height="45"
+                 Transparent="yes" NoPrefix="yes"
+                 Text="Die IP findest du in der Shelly-App unter Geräteinfo oder in der Geräteliste deines Routers. Der Port ist in der Regel 80." />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="Zurück" />
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="Weiter" />
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="Abbrechen">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+      </Dialog>
+
+      <!-- Dialogreihenfolge: Installationsordner -> Shelly-Werte -> Bestätigung -->
+      <Publish Dialog="InstallDirDlg" Control="Next" Event="NewDialog" Value="ShellyConfigDlg" Order="5" />
+      <Publish Dialog="ShellyConfigDlg" Control="Back" Event="NewDialog" Value="InstallDirDlg" Order="1" />
+      <Publish Dialog="ShellyConfigDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" Order="1" />
+      <Publish Dialog="ShellyConfigDlg" Control="Next" Event="EndDialog" Value="Return" Order="2" Condition="Installed" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="ShellyConfigDlg" Order="1" Condition="NOT Installed" />
+    </UI>
 
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="WaschmaschineTracking">
@@ -28,6 +74,7 @@
       <ComponentGroupRef Id="ProgrammDateien" />
       <ComponentGroupRef Id="Oberflaeche" />
       <ComponentGroupRef Id="AlarmAgent" />
+      <ComponentRef Id="Konfiguration" />
       <ComponentRef Id="DienstKomponente" />
       <ComponentRef Id="AgentAutostart" />
     </Feature>
@@ -41,16 +88,21 @@
         <File Id="ServerExeFile" Source="build\dist\WaschmaschineService.exe" KeyPath="yes" />
       </Component>
 
-      <!-- .env nie überschreiben: Anpassungen überleben ein Upgrade -->
-      <Component Id="Konfiguration" Guid="5C9E8A31-7F22-4B6D-8E3A-1C4D9B7F2E02" NeverOverwrite="yes">
-        <File Id="EnvFile" Source="build\dist\.env" KeyPath="yes" />
-      </Component>
-
       <Component Id="DienstKonfiguration" Guid="8D2B4A96-6C31-4E57-9A28-7F3E5B1D9C07">
         <File Id="DienstXml" Source="build\dist\WaschmaschineDienst.xml" KeyPath="yes" />
       </Component>
 
     </ComponentGroup>
+
+    <!-- Dialogwerte als Registry-Werte ablegen; der Server liest sie beim Start -->
+    <Component Id="Konfiguration" Directory="INSTALLFOLDER" Guid="3F8C61A4-2B97-4D15-8E7C-6A1D4B9F2C08">
+      <RegistryValue Root="HKLM" Key="Software\WaschmaschineTracking" Name="ShellyIp"
+                     Type="string" Value="[SHELLY_PLUG_IP]" />
+      <RegistryValue Root="HKLM" Key="Software\WaschmaschineTracking" Name="ShellyPort"
+                     Type="string" Value="[SHELLY_PLUG_PORT]" />
+      <RegistryValue Root="HKLM" Key="Software\WaschmaschineTracking" Name="Installiert"
+                     Type="integer" Value="1" KeyPath="yes" />
+    </Component>
 
     <ComponentGroup Id="Oberflaeche" Directory="PUBLICDIR">
       <Component Id="Website" Guid="9B3D5F82-1A6C-4D7E-B52F-6E8C1A4D9F03">
@@ -87,16 +139,15 @@
           Wait="yes" />
     </Component>
 
-    <!-- Autostart des Alarm-Agenten in der Benutzersitzung (Common Startup). -->
+    <!-- Autostart des Alarm-Agenten in der Benutzersitzung (per-machine Run-Key). -->
     <Component Id="AgentAutostart" Directory="INSTALLFOLDER" Guid="A52F9D38-7E41-4C83-B96D-4F1A8C2E6B06">
-      <RegistryValue Root="HKLM" Key="Software\WaschmaschineTracking" Name="Installiert" Value="1" Type="integer" KeyPath="yes" />
-      <Shortcut
-          Id="AgentStartupShortcut"
-          Directory="StartupFolder"
-          Name="Waschmaschine Alarm-Agent"
-          Target="[System64Folder]WindowsPowerShell\v1.0\powershell.exe"
-          Arguments="-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File &quot;[INSTALLFOLDER]agent\waschmaschine-agent.ps1&quot;"
-          WorkingDirectory="AGENTDIR" />
+      <RegistryValue
+          Root="HKLM"
+          Key="Software\Microsoft\Windows\CurrentVersion\Run"
+          Name="WaschmaschineAlarmAgent"
+          Type="string"
+          Value="powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File &quot;[INSTALLFOLDER]agent\waschmaschine-agent.ps1&quot;"
+          KeyPath="yes" />
     </Component>
 
   </Fragment>

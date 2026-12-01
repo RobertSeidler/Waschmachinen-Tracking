@@ -7,7 +7,7 @@ param([int]$Port = 0)
 $ErrorActionPreference = "Stop"
 
 function Get-ServerPort {
-  param([int]$Fallback = 3000)
+  param([int]$Fallback = 3210)
   $envFile = Join-Path $PSScriptRoot "..\.env"
   if (-not (Test-Path $envFile)) { $envFile = Join-Path $PSScriptRoot ".env" }
   if (Test-Path $envFile) {

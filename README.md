@@ -77,22 +77,44 @@ Benachrichtigungen kommen vom Agenten in der angemeldeten Sitzung.
 
 ### Bauen
 
-Voraussetzung: WiX 5 lokal im Repo (`build/tools/wix`) und WinSW in `build/tools`.
+Voraussetzung: WiX 5 lokal im Repo (`build/tools/wix`), die UI-Erweiterung und WinSW.
 
 ```bash
 dotnet tool install --tool-path build/tools/wix wix --version 5.0.2
+curl -L -o /tmp/uiext.nupkg https://www.nuget.org/api/v2/package/WixToolset.UI.wixext/5.0.2
+unzip -o /tmp/uiext.nupkg -d /tmp/uiext && cp /tmp/uiext/wixext5/WixToolset.UI.wixext.dll build/tools/wix/extensions/
 curl -L -o build/tools/WinSW-x64.exe https://github.com/winsw/winsw/releases/download/v2.12.0/WinSW-x64.exe
 
 bun run build          # build/dist + build/dist/WaschmaschineSetup.msi
 bun run build:dist     # nur Verteilerordner, ohne MSI
 ```
 
-Der MSI installiert nach `C:\Program Files\WaschmaschineTracking`, richtet den
-Dienst `WaschmaschineTracking` ein (Autostart, Neustart bei Absturz), legt den
-Agenten in den Autostart und installiert `.env` als Vorlage (wird bei einem
-Upgrade nicht überschrieben).
+### Was der MSI macht
+
+- installiert nach `C:\Program Files\WaschmaschineTracking`
+- **fragt im Dialog nach IP-Adresse und Port des Shelly** und legt beide als
+  Registry-Werte ab (`HKLM\Software\WaschmaschineTracking`, `ShellyIp` /
+  `ShellyPort`) – über „Ändern" in Apps & Features jederzeit korrigierbar
+- richtet den Dienst `WaschmaschineTracking` ein (Autostart, Neustart bei Absturz)
+- trägt den Alarm-Agenten in `HKLM\...\CurrentVersion\Run` ein (Start bei Anmeldung)
+
+Der Server liest die Werte in dieser Reihenfolge: Umgebungsvariable / `.env` →
+Registry → Default. So bleiben Entwicklung und Handbetrieb unverändert, während der
+installierte Dienst ohne Dateimanipulation auskommt.
 
 Installation und Deinstallation erfordern Administratorrechte (UAC).
+
+### Ohne MSI
+
+```bash
+bun run build:dist
+cd build/dist
+./WaschmaschineDienst.exe install   # Dienst einrichten (Admin)
+./WaschmaschineDienst.exe start
+```
+
+IP und Port dann in der `.env` neben der EXE eintragen (oder als Registry-Werte
+unter `HKLM\Software\WaschmaschineTracking`).
 
 ## Test ohne echten Shelly
 

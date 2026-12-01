@@ -6,13 +6,30 @@ import { WebSocketServer } from "ws";
 import { MachineTracker, type MachineSnapshot, type MachineState } from "./machine";
 import { alarmOptions, playAlarmSound, runningAsService, showToast } from "./alarm";
 
-// Bun lädt .env automatisch in process.env
-const SHELLY_IP = (process.env.SHELLY_PLUG_IP ?? "").trim();
-const SHELLY_PORT = (process.env.SHELLY_PLUG_PORT ?? "80").trim();
+// Konfiguration: .env / Umgebungsvariablen haben Vorrang, sonst Registry.
+// Die Registry-Werte setzt der MSI-Installer aus den Eingaben des Dialogs –
+// deklarativ, damit keine Custom Action fehlschlagen kann.
+const REGISTRY_KEY = (process.env.WASH_REGISTRY_KEY ?? "HKLM\\Software\\WaschmaschineTracking").trim();
+
+function registryValue(name: string): string | undefined {
+  if (process.platform !== "win32") return undefined;
+  try {
+    const proc = Bun.spawnSync(["reg", "query", REGISTRY_KEY, "/v", name]);
+    if (proc.exitCode !== 0) return undefined;
+    const text = new TextDecoder().decode(proc.stdout);
+    const match = text.match(/REG_SZ\s+(.+)$/m);
+    return match?.[1]?.trim();
+  } catch {
+    return undefined;
+  }
+}
+
+const SHELLY_IP = (process.env.SHELLY_PLUG_IP ?? registryValue("ShellyIp") ?? "").trim();
+const SHELLY_PORT = (process.env.SHELLY_PLUG_PORT ?? registryValue("ShellyPort") ?? "80").trim();
 const SHELLY_WS_URL = SHELLY_IP ? `ws://${SHELLY_IP}:${SHELLY_PORT}/rpc` : null;
 
 const SERVER_HOST = (process.env.SERVER_HOST_ADDRESS ?? "0.0.0.0").trim();
-const SERVER_PORT = Number(process.env.SERVER_HOST_PORT ?? 3000);
+const SERVER_PORT = Number(process.env.SERVER_HOST_PORT ?? 3210);
 
 const HISTORY_LIMIT = 900; // 15 Minuten bei 1 Sample/s
 
