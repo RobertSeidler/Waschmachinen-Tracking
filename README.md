@@ -75,7 +75,17 @@ Drei Kanäle, unabhängig voneinander:
    Dienst (Session 0) kann weder Ton abspielen noch Toasts anzeigen.
 3. **Alarm-Agent** (`agent/`) – läuft in der Benutzersitzung, fragt den Server und
    alarmiert per Ton + Windows-Toast, solange der Alarm nicht quittiert ist.
-   Quittieren: `agent/acknowledge.cmd`, `agent/acknowledge.ps1` oder Website.
+   Beim Übergang von „aus" nach „läuft" kommt einmal pro Lauf eine leise Meldung
+   „Waschmaschine läuft"; ein Klick darauf öffnet die Website.
+   Quittieren: Knopf „Alarm quittieren" in der Benachrichtigung, Klick auf das
+   Tray-Icon (öffnet die Seite), Tray-Menü → „Alarm quittieren",
+   `agent/acknowledge.cmd`, `agent/acknowledge.ps1` oder Website.
+
+Die Benachrichtigung nutzt Protokoll-Aktivierung: der Knopf öffnet
+`http://localhost:<port>/ack`, ein Klick auf die Meldung selbst die Startseite.
+Beides landet im Standardbrowser und braucht keinen registrierten
+COM-Activator. Alle Meldungen teilen sich `Tag`/`Group`, ersetzen sich also
+gegenseitig statt sich zu stapeln.
 
 ### Tray-Icon
 
@@ -184,6 +194,8 @@ WASH_DONE_QUIET_MS=5000 WASH_MIN_RUN_MS=1000 bun run start
 - `GET /api/config` – aktuelle Werte samt Herkunft (`.env`, Registry, Default)
 - `POST /api/config` – speichert die Werte; nur von `127.0.0.1`/`::1` erlaubt
 - `GET /api/status` – Shelly-Status, Maschinenzustand und Verlauf als JSON
+- `GET /ack` – quittiert den Alarm per Link (Knopf in der Benachrichtigung) und
+  leitet auf `/` weiter
 - `POST /api/acknowledge` – quittiert den Alarm
 
 ## Einstellungen im Browser

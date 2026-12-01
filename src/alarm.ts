@@ -35,8 +35,16 @@ function escapeXml(value: string): string {
     .replaceAll("'", "&apos;");
 }
 
-function toastScript(title: string, body: string): string {
-  const xml = `<toast><visual><binding template="ToastGeneric"><text>${escapeXml(title)}</text><text>${escapeXml(body)}</text></binding></visual><audio silent="true"/></toast>`;
+function toastScript(title: string, body: string, options: ToastOptions): string {
+  // Knopf und Klick auf den Toast arbeiten mit Protokoll-Aktivierung: Windows
+  // öffnet die URL im Standardbrowser. Das braucht keinen registrierten
+  // COM-Activator und keinen eigenen AUMID. Tag/Group sorgen dafür, dass eine
+  // neue Benachrichtigung die alte ersetzt statt sich zu stapeln.
+  const open = options.open ? ` launch="${escapeXml(options.open)}" activationType="protocol"` : "";
+  const action = options.acknowledge
+    ? `<actions><action content="Alarm quittieren" activationType="protocol" arguments="${escapeXml(options.acknowledge)}"/></actions>`
+    : "";
+  const xml = `<toast${open}><visual><binding template="ToastGeneric"><text>${escapeXml(title)}</text><text>${escapeXml(body)}</text></binding></visual>${action}<audio silent="true"/></toast>`;
   return [
     "$ErrorActionPreference = 'Stop'",
     "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null",
@@ -46,10 +54,21 @@ function toastScript(title: string, body: string): string {
     xml,
     "'@)",
     "$toast = New-Object Windows.UI.Notifications.ToastNotification $doc",
+    "$toast.Tag = 'waschmaschine'",
+    `$toast.Group = '${(options.group ?? "alarm").replaceAll("'", "")}'`,
     // AUMID der PowerShell-App: funktioniert ohne eigene Registrierung im Startmenü
     "$aumid = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe'",
     "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($aumid).Show($toast)",
   ].join("\n");
+}
+
+export interface ToastOptions {
+  /** Klick auf den Toast selbst: öffnet die Website. */
+  open?: string;
+  /** Knopf "Alarm quittieren": quittiert per Link. */
+  acknowledge?: string;
+  /** Eigene Gruppe, damit sich Lauf- und Alarmmeldung nicht gegenseitig ersetzen. */
+  group?: string;
 }
 
 function runPowerShell(script: string, label: string): void {
@@ -76,7 +95,7 @@ export function playAlarmSound(): void {
   runPowerShell(SOUND_SCRIPT, "Ton");
 }
 
-export function showToast(title: string, body: string): void {
+export function showToast(title: string, body: string, options: ToastOptions = {}): void {
   if (!alarmOptions.toast) return;
-  runPowerShell(toastScript(title, body), "Benachrichtigung");
+  runPowerShell(toastScript(title, body, options), "Benachrichtigung");
 }

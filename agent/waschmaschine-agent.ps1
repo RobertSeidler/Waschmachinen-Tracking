@@ -43,6 +43,8 @@ function Get-ServerPort {
 if ($Port -le 0) { $Port = Get-ServerPort }
 $statusUri = "http://127.0.0.1:$Port/api/status"
 $webUri = "http://localhost:$Port"
+# Klick auf den Toast öffnet die Seite, der Knopf quittiert direkt.
+$ackUri = "$webUri/ack"
 
 $logDir = Join-Path $env:LOCALAPPDATA "WaschmaschineTracking"
 if (-not (Test-Path $logDir)) { New-Item -ItemType Directory -Path $logDir -Force | Out-Null }
@@ -53,6 +55,7 @@ $script:lastState = $null
 $script:lastServerState = $null
 $script:lastSoundAt = [datetime]::MinValue
 $script:toastShown = $false
+$script:runNotified = $false
 $script:lastStatus = $null
 $script:currentColor = ""
 
@@ -66,17 +69,32 @@ function Get-Status {
   try { return Invoke-RestMethod -Uri $statusUri -TimeoutSec 2 } catch { return $null }
 }
 
-function Show-AlarmToast {
-  param([string]$Title, [string]$Body)
+function Show-Toast {
+  param(
+    [string]$Title,
+    [string]$Body,
+    [ValidateSet('alarm', 'status')][string]$Group = 'status',
+    [string]$ActionContent = '',
+    [string]$ActionUri = ''
+  )
   try {
     [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null
     [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] > $null
+    # Protokoll-Aktivierung: Windows öffnet die URLs im Standardbrowser. Das
+    # braucht keinen registrierten COM-Activator. Tag/Group ersetzen eine
+    # frühere Meldung derselben Gruppe, statt sie zu stapeln.
+    $actions = ''
+    if ($ActionContent -and $ActionUri) {
+      $actions = '<actions><action content="' + $ActionContent + '" activationType="protocol" arguments="' + $ActionUri + '" /></actions>'
+    }
     $xml = @"
-<toast><visual><binding template="ToastGeneric"><text>$Title</text><text>$Body</text></binding></visual><audio silent="true"/></toast>
+<toast launch="$webUri" activationType="protocol"><visual><binding template="ToastGeneric"><text>$Title</text><text>$Body</text></binding></visual>$actions<audio silent="true" /></toast>
 "@
     $doc = New-Object Windows.Data.Xml.Dom.XmlDocument
     $doc.LoadXml($xml)
     $toast = New-Object Windows.UI.Notifications.ToastNotification $doc
+    $toast.Tag = 'waschmaschine'
+    $toast.Group = $Group
     $aumid = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
     [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($aumid).Show($toast)
   } catch {
@@ -207,13 +225,21 @@ function Update-FromServer {
 
   if ($script:lastServerState -ne $machine.state) {
     Write-Log "Zustand: $($machine.state)"
+    # Einmal pro Lauf: Meldung beim Wechsel aus "aus" nach "läuft". Pausen im
+    # Programm (settling) gelten nicht als neuer Lauf.
+    if ($machine.state -eq 'running' -and -not $script:runNotified) {
+      Show-Toast -Title "Waschmaschine läuft" -Body "Lauf erkannt – Klick öffnet die Seite."
+      Write-Log "Benachrichtigung: Lauf erkannt."
+      $script:runNotified = $true
+    }
+    if ($machine.state -eq 'idle' -or $machine.state -eq 'done') { $script:runNotified = $false }
     $script:lastServerState = $machine.state
   }
 
   if ($machine.alarmActive) {
     if (-not $script:toastShown) {
       $minutes = [math]::Round([double]$machine.runMs / 60000)
-      Show-AlarmToast "Waschmaschine fertig" "Laufzeit ca. $minutes min. Quittieren: $webUri"
+      Show-Toast -Title "Waschmaschine fertig" -Body "Laufzeit ca. $minutes min – Knopf drücken oder auf die Meldung klicken." -Group 'alarm' -ActionContent 'Alarm quittieren' -ActionUri $ackUri
       Write-Log "Alarm aktiv – Ton bis zur Quittung."
       $script:toastShown = $true
       $script:lastSoundAt = [datetime]::MinValue

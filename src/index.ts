@@ -213,11 +213,25 @@ setInterval(() => {
     const after = machine.snapshot(now);
     if (after.state !== before) logMachineTransition(before, after);
 
+    // Nur beim Übergang aus "aus" nach "läuft" – Pausen im Programm (settling)
+    // sind kein neuer Lauf und sollen keine Meldung auslösen.
+    if (before === "idle" && after.state === "running") {
+      showToast("Waschmaschine läuft", "Lauf erkannt – Klick öffnet die Seite.", {
+        open: `http://localhost:${SERVER_PORT}`,
+        group: "status",
+      });
+    }
+
     // Alarm zusätzlich zum Browser direkt aus dem Prozess (Ton + Windows-Toast)
     if (after.alarmActive) {
       if (before !== "done") {
         playAlarmSound();
-        showToast("Waschmaschine fertig", `Laufzeit ${formatDuration(after.runMs)} – bitte quittieren.`);
+        const base = `http://localhost:${SERVER_PORT}`;
+        showToast(
+          "Waschmaschine fertig",
+          `Laufzeit ${formatDuration(after.runMs)} – Knopf drücken oder auf die Meldung klicken.`,
+          { open: base, acknowledge: `${base}/ack`, group: "alarm" },
+        );
         lastAlarmSoundAt = now;
       } else if (now - lastAlarmSoundAt >= ALARM_REPEAT_MS) {
         playAlarmSound();
@@ -286,6 +300,18 @@ app.post("/api/acknowledge", (_req, res) => {
   console.log("[machine] Alarm quittiert.");
   broadcast();
   res.json(payload());
+});
+
+// Quittieren per Link – für den Knopf in der Windows-Benachrichtigung.
+// Bewusst GET mit Weiterleitung, damit ein Klick ohne Umweg über die Seite
+// reicht; ohne aktiven Alarm passiert nichts.
+app.get("/ack", (_req, res) => {
+  if (machine.snapshot().alarmActive) {
+    machine.acknowledge();
+    console.log("[machine] Alarm per Link quittiert.");
+    broadcast();
+  }
+  res.redirect(302, "/");
 });
 
 // ---------- Konfiguration (Seite + API) ----------
