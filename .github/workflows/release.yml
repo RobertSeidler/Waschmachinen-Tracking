@@ -1,0 +1,93 @@
+name: Release
+
+# Bei einem Tag wie v1.0.12 wird das MSI gebaut und an ein GitHub-Release
+# gehaengt. Manuell (workflow_dispatch) laeuft nur der Build, ohne Release –
+# praktisch zum Ausprobieren der Werkzeugkette.
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  msi:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      # WiX und WinSW liegen lokal unter build/tools und sind nicht im Repo.
+      - name: Build-Werkzeuge holen
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $ProgressPreference = "SilentlyContinue"
+
+          dotnet tool install --tool-path build/tools/wix wix --version 5.0.2
+
+          $nupkg = Join-Path $env:RUNNER_TEMP "uiext.nupkg"
+          $dir = Join-Path $env:RUNNER_TEMP "uiext"
+          Invoke-WebRequest -Uri "https://www.nuget.org/api/v2/package/WixToolset.UI.wixext/5.0.2" -OutFile $nupkg
+          Expand-Archive -Path $nupkg -DestinationPath $dir -Force
+
+          New-Item -ItemType Directory -Force -Path "build/tools/wix/extensions" | Out-Null
+          Copy-Item -Path (Join-Path $dir "wixext5/WixToolset.UI.wixext.dll") -Destination "build/tools/wix/extensions/"
+
+          Invoke-WebRequest -Uri "https://github.com/winsw/winsw/releases/download/v2.12.0/WinSW-x64.exe" -OutFile "build/tools/WinSW-x64.exe"
+
+      - name: Abhaengigkeiten
+        run: bun install --frozen-lockfile
+
+      - name: Tests
+        run: bun test
+
+      # Verhindert, dass ein Tag ein MSI mit abweichender Version veroeffentlicht.
+      - name: Version gegen Tag pruefen
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $content = Get-Content "build/installer/Waschmaschine.wxs" -Raw
+          if ($content -notmatch '<Package[\s\S]*?Version="([0-9.]+)"') { throw "Version im WXS nicht gefunden" }
+          $version = $Matches[1]
+          $tag = $env:GITHUB_REF_NAME -replace '^v', ''
+          if ($version -ne $tag) { throw "MSI-Version $version passt nicht zum Tag $tag" }
+          Write-Host "Version $version passt zu $tag"
+
+      - name: MSI bauen
+        shell: pwsh
+        run: ./build/build.ps1
+
+      - name: Pruefsumme schreiben
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $msi = "build/dist/WaschmaschineSetup.msi"
+          $hash = (Get-FileHash -Path $msi -Algorithm SHA256).Hash
+          "$hash  WaschmaschineSetup.msi" | Set-Content -Path "build/dist/SHA256SUMS.txt" -Encoding ascii
+
+      - name: Artefakt sichern
+        uses: actions/upload-artifact@v4
+        with:
+          name: WaschmaschineSetup
+          path: |
+            build/dist/WaschmaschineSetup.msi
+            build/dist/SHA256SUMS.txt
+
+      - name: Release anlegen
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: ${{ github.ref_name }}
+          generate_release_notes: true
+          files: |
+            build/dist/WaschmaschineSetup.msi
+            build/dist/SHA256SUMS.txt

@@ -131,6 +131,25 @@ bun run build          # build/dist + build/dist/WaschmaschineSetup.msi
 bun run build:dist     # nur Verteilerordner, ohne MSI
 ```
 
+### Release über GitHub Actions
+
+`.github/workflows/release.yml` reagiert auf Tags der Form `v*`: der Runner holt sich
+WiX und WinSW selbst, führt `bun test` aus, baut das MSI und hängt
+`WaschmaschineSetup.msi` samt `SHA256SUMS.txt` an ein neues Release.
+
+```bash
+git tag -a v1.0.13 -m "release 1.0.13"
+git push origin v1.0.13
+```
+
+Vorher die `Version` im `Package`-Element von `build/installer/Waschmaschine.wxs`
+auf dieselbe Nummer setzen – der Workflow bricht ab, wenn Tag und MSI-Version
+auseinanderlaufen. `workflow_dispatch` (Actions → Release → Run workflow) baut nur
+das Artefakt und legt kein Release an; das ist der trockene Probelauf.
+
+Das MSI selbst bleibt aus dem Repo (`build/dist` ist ignoriert), es hängt
+ausschließlich am Release.
+
 ### Was der MSI macht
 
 - installiert nach `C:\Program Files\WaschmaschineTracking`
