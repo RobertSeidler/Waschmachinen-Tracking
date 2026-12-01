@@ -47,6 +47,7 @@
   .badge.off { background: rgba(107, 114, 128, 0.2); color: var(--off); }
   .link { color: var(--accent); font-size: 0.85rem; font-weight: 600; text-decoration: none; }
   .link:hover { text-decoration: underline; }
+  header nav { display: flex; align-items: center; gap: 12px; }
   .power {
     background: var(--panel);
     border-radius: 16px;
@@ -99,7 +100,10 @@
   <header>
     <h1>Waschmaschine &middot; Live-Status</h1>
     <span id="badge" class="badge off">Plug getrennt</span>
-    <a class="link" href="/">Zur Alarmseite</a>
+    <nav>
+      <a class="link" href="/">Zur Alarmseite</a>
+      <a class="link" href="/config">Einstellungen</a>
+    </nav>
   </header>
 
   <section class="power">

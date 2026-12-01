@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Einstellungen – Waschmaschine</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #171a21;
+    --text: #e8e8e8;
+    --muted: #8a8f9c;
+    --accent: #4da3ff;
+    --on: #3ddc84;
+    --off: #6b7280;
+    --warn: #f5b942;
+    --alarm: #ff4d4d;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    padding: 20px 16px 40px;
+  }
+  main { width: 100%; max-width: 640px; }
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 18px;
+    min-height: 32px;
+  }
+  h1 { font-size: 1.15rem; margin: 0; font-weight: 600; }
+  header nav { display: flex; align-items: center; gap: 12px; }
+  .link { color: var(--accent); font-size: 0.82rem; font-weight: 600; text-decoration: none; }
+  .link:hover { text-decoration: underline; }
+
+  .banner {
+    border-radius: 12px;
+    padding: 12px 14px;
+    font-size: 0.86rem;
+    margin-bottom: 16px;
+    line-height: 1.45;
+  }
+  .banner.warn { background: rgba(245, 185, 66, 0.12); color: var(--warn); }
+  .banner.error { background: rgba(255, 77, 77, 0.14); color: var(--alarm); }
+  .banner.ok { background: rgba(61, 220, 132, 0.13); color: var(--on); }
+  .hidden { display: none !important; }
+
+  section.group {
+    background: var(--panel);
+    border-radius: 14px;
+    padding: 16px 16px 6px;
+    margin-bottom: 14px;
+  }
+  .group-title {
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--accent);
+    font-weight: 700;
+    margin-bottom: 4px;
+  }
+  .group-note { font-size: 0.78rem; color: var(--muted); margin-bottom: 12px; line-height: 1.4; }
+
+  .field { margin-bottom: 16px; }
+  .field-head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+  }
+  .field-label { font-size: 0.92rem; font-weight: 600; }
+  .field-hint { display: block; font-size: 0.76rem; color: var(--muted); margin-top: 5px; line-height: 1.4; }
+  .control { display: flex; align-items: center; gap: 8px; }
+  input {
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    background: #0f1115;
+    color: var(--text);
+    border: 1px solid #2a2f3a;
+    border-radius: 9px;
+    padding: 9px 11px;
+    width: 100%;
+    max-width: 220px;
+  }
+  input:focus { outline: 2px solid rgba(77, 163, 255, 0.45); outline-offset: 1px; }
+  input.invalid { border-color: var(--alarm); }
+  input:disabled { color: var(--muted); }
+  .unit { color: var(--muted); font-size: 0.85rem; }
+
+  .src {
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-weight: 700;
+  }
+  .src.env { background: rgba(245, 185, 66, 0.16); color: var(--warn); }
+  .src.registry { background: rgba(61, 220, 132, 0.14); color: var(--on); }
+  .src.default { background: rgba(107, 114, 128, 0.2); color: var(--off); }
+  .field-error { color: var(--alarm); font-size: 0.78rem; margin-top: 5px; }
+
+  .actions { display: flex; align-items: center; gap: 12px; margin-top: 18px; }
+  button {
+    font: inherit;
+    border: 0;
+    border-radius: 10px;
+    padding: 11px 20px;
+    cursor: pointer;
+    font-weight: 600;
+    background: var(--accent);
+    color: #0b1220;
+  }
+  button.ghost { background: var(--panel); color: var(--accent); }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  .foot { color: var(--muted); font-size: 0.76rem; line-height: 1.5; margin-top: 22px; }
+  code { font-size: 0.74rem; color: var(--text); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Einstellungen</h1>
+    <nav>
+      <a class="link" href="/status">Live-Status</a>
+      <a class="link" href="/">Startseite</a>
+    </nav>
+  </header>
+
+  <div id="banner" class="banner hidden"></div>
+  <form id="form" novalidate></form>
+
+  <div class="actions">
+    <button id="save" type="submit" form="form">Speichern</button>
+    <button id="reload" class="ghost" type="button">Verwerfen</button>
+  </div>
+
+  <p class="foot">
+    Gespeichert wird in der Registry unter <code>HKLM\Software\WaschmaschineTracking</code>.
+    Eine vorhandene <code>.env</code> bzw. Umgebungsvariable hat Vorrang – dann bleibt eine
+    Änderung hier wirkungslos, bis der Eintrag dort entfernt wird.
+  </p>
+</main>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const form = $("form");
+  const banner = $("banner");
+  let canWrite = false;
+
+  const GROUPS = [
+    { title: "Shelly Plug", note: "", match: (k) => k.startsWith("SHELLY_") },
+    {
+      title: "Web-Oberfläche",
+      note: "Adresse und Port wirken erst nach einem Neustart des Dienstes.",
+      match: (k) => k.startsWith("SERVER_"),
+    },
+    {
+      title: "Erkennung",
+      note: "Wirkt sofort, auch während eines laufenden Programms.",
+      match: (k) => k.startsWith("WASH_"),
+    },
+  ];
+
+  const SOURCE_LABEL = {
+    env: "aus .env / Umgebung",
+    registry: "aus Registry",
+    default: "Default",
+  };
+
+  function showBanner(text, kind) {
+    banner.textContent = text;
+    banner.className = "banner " + kind;
+  }
+
+  function hideBanner() {
+    banner.className = "banner hidden";
+    banner.textContent = "";
+  }
+
+  function render(data) {
+    canWrite = !!data.canWrite;
+    form.innerHTML = "";
+
+    for (const group of GROUPS) {
+      const fields = data.fields.filter((f) => group.match(f.key));
+      if (fields.length === 0) continue;
+
+      const section = document.createElement("section");
+      section.className = "group";
+
+      const title = document.createElement("div");
+      title.className = "group-title";
+      title.textContent = group.title;
+      section.append(title);
+
+      if (group.note) {
+        const note = document.createElement("div");
+        note.className = "group-note";
+        note.textContent = group.note;
+        section.append(note);
+      }
+
+      for (const field of fields) {
+        section.append(renderField(field));
+      }
+      form.append(section);
+    }
+
+    $("save").disabled = !canWrite;
+    $("reload").disabled = !canWrite;
+
+    if (!canWrite) {
+      showBanner("Änderungen sind nur direkt auf diesem Rechner möglich (localhost). Von hier aus kannst du die Werte nur ansehen.", "warn");
+    } else if (data.restartRequired) {
+      showBanner("Die gespeicherte Adresse bzw. der Port weicht vom laufenden Server ab. Dienst neu starten, damit es greift.", "warn");
+    }
+  }
+
+  function renderField(field) {
+    const wrap = document.createElement("div");
+    wrap.className = "field";
+
+    const head = document.createElement("div");
+    head.className = "field-head";
+
+    const label = document.createElement("span");
+    label.className = "field-label";
+    label.textContent = field.label;
+
+    const src = document.createElement("span");
+    src.className = "src " + field.source;
+    src.textContent = SOURCE_LABEL[field.source] || field.source;
+
+    head.append(label, src);
+
+    const control = document.createElement("div");
+    control.className = "control";
+
+    const input = document.createElement("input");
+    input.name = field.key;
+    input.value = field.value;
+    input.disabled = !canWrite;
+    input.inputMode = field.kind === "int" ? "numeric" : "text";
+    if (field.kind === "int") input.type = "text";
+    control.append(input);
+
+    if (field.unit) {
+      const unit = document.createElement("span");
+      unit.className = "unit";
+      unit.textContent = field.unit;
+      control.append(unit);
+    }
+
+    const hint = document.createElement("span");
+    hint.className = "field-hint";
+    hint.textContent = field.hint;
+
+    wrap.append(head, control, hint);
+    return wrap;
+  }
+
+  function markErrors(errors) {
+    for (const input of form.querySelectorAll("input")) {
+      input.classList.remove("invalid");
+      const old = input.parentElement.parentElement.querySelector(".field-error");
+      if (old) old.remove();
+      const message = errors[input.name];
+      if (message) {
+        input.classList.add("invalid");
+        const err = document.createElement("span");
+        err.className = "field-error";
+        err.textContent = message;
+        input.parentElement.parentElement.append(err);
+      }
+    }
+  }
+
+  async function load() {
+    try {
+      const res = await fetch("/api/config");
+      render(await res.json());
+    } catch (err) {
+      showBanner("Konfiguration konnte nicht geladen werden: " + err, "error");
+    }
+  }
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    hideBanner();
+    markErrors({});
+
+    const body = {};
+    for (const input of form.querySelectorAll("input")) body[input.name] = input.value;
+
+    $("save").disabled = true;
+    try {
+      const res = await fetch("/api/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        if (data.errors) {
+          markErrors(data.errors);
+          showBanner("Bitte die markierten Felder korrigieren.", "error");
+        } else {
+          showBanner(data.error || "Speichern fehlgeschlagen.", "error");
+        }
+        return;
+      }
+
+      render(data);
+      showBanner(savedMessage(data), data.overridden.length > 0 || data.restartRequired ? "warn" : "ok");
+    } catch (err) {
+      showBanner("Speichern fehlgeschlagen: " + err, "error");
+    } finally {
+      $("save").disabled = !canWrite;
+    }
+  });
+
+  function savedMessage(data) {
+    const parts = ["Gespeichert."];
+    if (data.shellyReconnected) parts.push("Verbindung zum Plug wird mit der neuen Adresse aufgebaut.");
+    if (data.restartRequired) parts.push("Für Adresse bzw. Port der Web-Oberfläche ist ein Neustart des Dienstes nötig.");
+    if (data.overridden.length > 0) {
+      parts.push("Wirkungslos, weil in .env bzw. Umgebung gesetzt: " + data.overridden.join(", ") + ".");
+    }
+    return parts.join(" ");
+  }
+
+  $("reload").addEventListener("click", () => load());
+
+  load();
+</script>
+</body>
+</html>

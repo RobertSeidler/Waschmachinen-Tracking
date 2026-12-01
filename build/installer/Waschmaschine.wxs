@@ -17,7 +17,7 @@
   <Package
       Name="Waschmaschinen-Erkennung"
       Manufacturer="shelly-waschmachine-tracking"
-      Version="1.0.6"
+      Version="1.0.8"
       UpgradeCode="7F1C42B4-9C1D-4C1E-9E4A-5B2D7C3A1F60"
       Scope="perMachine"
       Compressed="yes">
@@ -25,9 +25,17 @@
     <MajorUpgrade DowngradeErrorMessage="Eine neuere Version ist bereits installiert." />
     <MediaTemplate EmbedCab="yes" />
 
-    <!-- Werte aus dem Installationsdialog -->
-    <Property Id="SHELLY_PLUG_IP" Value="192.168.1.50" />
-    <Property Id="SHELLY_PLUG_PORT" Value="80" />
+    <!-- Werte aus dem Installationsdialog. Vorhandene Registry-Werte werden
+         vorbelegt, damit ein Upgrade nicht zurücksetzt, was auf der
+         Config-Seite eingetragen wurde. Der Default gilt nur bei Erstinstallation. -->
+    <Property Id="SHELLY_PLUG_IP" Value="192.168.1.50">
+      <RegistrySearch Id="ShellyIpSuche" Root="HKLM" Key="Software\WaschmaschineTracking"
+                      Name="ShellyIp" Type="raw" />
+    </Property>
+    <Property Id="SHELLY_PLUG_PORT" Value="80">
+      <RegistrySearch Id="ShellyPortSuche" Root="HKLM" Key="Software\WaschmaschineTracking"
+                      Name="ShellyPort" Type="raw" />
+    </Property>
 
     <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
 
@@ -113,6 +121,7 @@
       <Component Id="Website" Guid="9B3D5F82-1A6C-4D7E-B52F-6E8C1A4D9F03">
         <File Id="IndexHtml" Source="build\dist\public\index.html" KeyPath="yes" />
         <File Id="StatusHtml" Source="build\dist\public\status.html" />
+        <File Id="ConfigHtml" Source="build\dist\public\config.html" />
       </Component>
     </ComponentGroup>
 

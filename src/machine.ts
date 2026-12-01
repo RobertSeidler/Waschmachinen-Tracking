@@ -46,6 +46,11 @@ export class MachineTracker {
 
   constructor(readonly config: MachineConfig = defaultMachineConfig) {}
 
+  /** Schwellwerte im Betrieb ändern (Config-Seite), ohne den laufenden Zustand zu verlieren. */
+  setConfig(patch: Partial<MachineConfig>): void {
+    Object.assign(this.config, patch);
+  }
+
   /** Ein Messwert (Watt) schaltet den Zustand weiter. */
   update(power: number | undefined, now: number = Date.now()): void {
     // Solange der Alarm nicht quittiert ist, bleibt der Zustand stehen.

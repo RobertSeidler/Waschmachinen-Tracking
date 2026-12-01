@@ -5,39 +5,28 @@ import { existsSync } from "node:fs";
 import { WebSocketServer } from "ws";
 import { MachineTracker, type MachineSnapshot, type MachineState } from "./machine";
 import { alarmOptions, playAlarmSound, runningAsService, showToast } from "./alarm";
+import { FIELDS, loadConfig, toFormValue, validateInput, writeRegistryValues } from "./config";
 
-// Konfiguration: .env / Umgebungsvariablen haben Vorrang, sonst Registry.
-// Die Registry-Werte setzt der MSI-Installer aus den Eingaben des Dialogs –
-// deklarativ, damit keine Custom Action fehlschlagen kann.
-const REGISTRY_KEY = (process.env.WASH_REGISTRY_KEY ?? "HKLM\\Software\\WaschmaschineTracking").trim();
+// Konfiguration: .env / Umgebungsvariablen haben Vorrang, sonst Registry, sonst Default.
+// Die Config-Seite schreibt in die Registry (HKLM\Software\WaschmaschineTracking) –
+// dorthin darf der Dienst als LocalSystem schreiben, ohne Adminrechte im
+// Programmverzeichnis. Der Installer legt dort bereits IP und Port ab.
+const startupConfig = loadConfig();
 
-function registryValue(name: string): string | undefined {
-  if (process.platform !== "win32") return undefined;
-  try {
-    const proc = Bun.spawnSync(["reg", "query", REGISTRY_KEY, "/v", name]);
-    if (proc.exitCode !== 0) return undefined;
-    const text = new TextDecoder().decode(proc.stdout);
-    const match = text.match(/REG_SZ\s+(.+)$/m);
-    return match?.[1]?.trim();
-  } catch {
-    return undefined;
-  }
-}
+const SHELLY_IP = startupConfig.values.SHELLY_PLUG_IP;
+const SHELLY_PORT = startupConfig.values.SHELLY_PLUG_PORT;
+let shellyWsUrl = SHELLY_IP ? `ws://${SHELLY_IP}:${SHELLY_PORT}/rpc` : null;
 
-const SHELLY_IP = (process.env.SHELLY_PLUG_IP ?? registryValue("ShellyIp") ?? "").trim();
-const SHELLY_PORT = (process.env.SHELLY_PLUG_PORT ?? registryValue("ShellyPort") ?? "80").trim();
-const SHELLY_WS_URL = SHELLY_IP ? `ws://${SHELLY_IP}:${SHELLY_PORT}/rpc` : null;
-
-const SERVER_HOST = (process.env.SERVER_HOST_ADDRESS ?? "0.0.0.0").trim();
-const SERVER_PORT = Number(process.env.SERVER_HOST_PORT ?? 3210);
+const SERVER_HOST = startupConfig.values.SERVER_HOST_ADDRESS;
+const SERVER_PORT = Number(startupConfig.values.SERVER_HOST_PORT);
 
 const HISTORY_LIMIT = 900; // 15 Minuten bei 1 Sample/s
 
-// Waschmaschinen-Erkennung – Schwellwerte per .env überschreibbar
+// Waschmaschinen-Erkennung – Schwellwerte zur Laufzeit über /config änderbar
 const machine = new MachineTracker({
-  runningWatts: Number(process.env.WASH_RUNNING_WATTS ?? 15),
-  doneQuietMs: Number(process.env.WASH_DONE_QUIET_MS ?? 7 * 60_000),
-  minRunMs: Number(process.env.WASH_MIN_RUN_MS ?? 60_000),
+  runningWatts: Number(startupConfig.values.WASH_RUNNING_WATTS),
+  doneQuietMs: Number(startupConfig.values.WASH_DONE_QUIET_MS),
+  minRunMs: Number(startupConfig.values.WASH_MIN_RUN_MS),
 });
 
 // Prozess-Alarm (zusätzlich zur Website) – Wiederholung des Tons bis zur Quittung
@@ -117,13 +106,13 @@ function requestStatus() {
 }
 
 function connectShelly() {
-  if (!SHELLY_WS_URL) {
+  if (!shellyWsUrl) {
     console.warn("[shelly] SHELLY_PLUG_IP ist nicht gesetzt (.env) – keine Verbindung möglich.");
     setTimeout(connectShelly, 15_000); // retry, falls .env später ergänzt wird
     return;
   }
-  console.log(`[shelly] verbinde zu ${SHELLY_WS_URL} …`);
-  shelly = new WebSocket(SHELLY_WS_URL);
+  console.log(`[shelly] verbinde zu ${shellyWsUrl} …`);
+  shelly = new WebSocket(shellyWsUrl);
 
   shelly.onopen = () => {
     shellyConnected = true;
@@ -168,6 +157,31 @@ function connectShelly() {
 }
 
 connectShelly();
+
+// Neue Shelly-Adresse aus der Config anwenden: alte Verbindung ohne
+// automatischen Reconnect schließen, dann frisch verbinden.
+function reconnectShelly() {
+  clearInterval(pollTimer);
+  pollTimer = undefined;
+  const previous = shelly;
+  shelly = null;
+  if (previous) {
+    previous.onopen = null;
+    previous.onmessage = null;
+    previous.onclose = null;
+    previous.onerror = null;
+    try {
+      previous.close();
+    } catch {
+      // bereits geschlossen
+    }
+  }
+  shellyConnected = false;
+  state = {};
+  history = [];
+  broadcast();
+  connectShelly();
+}
 
 // 1-Sekunden-Tick: History + Zustandserkennung der Waschmaschine
 setInterval(() => {
@@ -238,6 +252,7 @@ const PUBLIC_DIR =
   [path.join(APP_DIR, "public"), path.join(APP_DIR, "..", "public")].find(existsSync) ??
   path.join(APP_DIR, "..", "public");
 console.log(`[web] Dateien aus: ${PUBLIC_DIR}`);
+app.use(express.json());
 app.use(express.static(PUBLIC_DIR));
 
 // Live-Statusseite mit den Rohdaten des Plug; die Startseite ist die Alarmseite.
@@ -256,13 +271,126 @@ app.post("/api/acknowledge", (_req, res) => {
   res.json(payload());
 });
 
+// ---------- Konfiguration (Seite + API) ----------
+// Lesen darf jeder im LAN, speichern nur von diesem Rechner: die Registry-Werte
+// gelten für den Dienst, ein Schutz gegen fremde Änderungen im WLAN ist angebracht.
+
+function isLoopback(address: string | undefined): boolean {
+  if (!address) return false;
+  const a = address.replace(/^::ffff:/, "");
+  return a === "127.0.0.1" || a === "::1";
+}
+
+function configState() {
+  const loaded = loadConfig();
+  return {
+    fields: FIELDS.map((field) => ({
+      key: field.key,
+      label: field.label,
+      hint: field.hint,
+      unit: field.unit,
+      kind: field.kind,
+      min: field.min,
+      max: field.max,
+      value: toFormValue(field, loaded.values[field.key]),
+      source: loaded.sources[field.key],
+    })),
+    restartRequired:
+      loaded.values.SERVER_HOST_ADDRESS !== SERVER_HOST ||
+      Number(loaded.values.SERVER_HOST_PORT) !== SERVER_PORT,
+    running: { host: SERVER_HOST, port: SERVER_PORT },
+  };
+}
+
+app.get("/config", (_req, res) => {
+  res.sendFile(path.join(PUBLIC_DIR, "config.html"));
+});
+
+app.get("/api/config", (req, res) => {
+  res.json({ ...configState(), canWrite: isLoopback(req.socket.remoteAddress) });
+});
+
+app.post("/api/config", (req, res) => {
+  if (!isLoopback(req.socket.remoteAddress)) {
+    res.status(403).json({ ok: false, error: "Änderungen sind nur direkt auf diesem Rechner möglich." });
+    return;
+  }
+
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const values: Record<string, string> = {};
+  const registryValues: Record<string, string> = {};
+  const errors: Record<string, string> = {};
+
+  for (const field of FIELDS) {
+    const raw = body[field.key];
+    if (typeof raw !== "string") {
+      errors[field.key] = "Wert fehlt.";
+      continue;
+    }
+    const result = validateInput(field, raw);
+    if (!result.ok || result.value === undefined) {
+      errors[field.key] = result.error ?? "Ungültiger Wert.";
+      continue;
+    }
+    values[field.key] = result.value;
+    registryValues[field.registryName] = result.value;
+  }
+
+  if (Object.keys(errors).length > 0) {
+    res.status(400).json({ ok: false, errors });
+    return;
+  }
+
+  try {
+    writeRegistryValues(registryValues);
+  } catch (err) {
+    console.error("[config] Schreiben fehlgeschlagen:", err);
+    res.status(500).json({ ok: false, error: err instanceof Error ? err.message : String(err) });
+    return;
+  }
+
+  // Eine .env bzw. echte Umgebungsvariable hat Vorrang – dann bleibt der
+  // gespeicherte Wert wirkungslos, bis sie angepasst wird.
+  const overridden = FIELDS.filter((field) => {
+    const fromEnv = (process.env[field.key] ?? "").trim();
+    return fromEnv !== "" && fromEnv !== values[field.key];
+  }).map((field) => field.key);
+
+  machine.setConfig({
+    runningWatts: Number(values.WASH_RUNNING_WATTS),
+    doneQuietMs: Number(values.WASH_DONE_QUIET_MS),
+    minRunMs: Number(values.WASH_MIN_RUN_MS),
+  });
+
+  const nextUrl = values.SHELLY_PLUG_IP
+    ? `ws://${values.SHELLY_PLUG_IP}:${values.SHELLY_PLUG_PORT}/rpc`
+    : null;
+  const shellyChanged =
+    nextUrl !== shellyWsUrl &&
+    !overridden.includes("SHELLY_PLUG_IP") &&
+    !overridden.includes("SHELLY_PLUG_PORT");
+  if (shellyChanged) {
+    shellyWsUrl = nextUrl;
+    reconnectShelly();
+  }
+
+  console.log(`[config] gespeichert: ${Object.keys(registryValues).join(", ")}`);
+  res.json({
+    ok: true,
+    canWrite: true,
+    overridden,
+    shellyReconnected: shellyChanged,
+    ...configState(),
+  });
+});
+
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server, path: "/ws" });
 
 function payload() {
   return {
     type: "status",
-    shelly: { connected: shellyConnected, lastEventAt, url: SHELLY_WS_URL },
+    shelly: { connected: shellyConnected, lastEventAt, url: shellyWsUrl },
     machine: machine.snapshot(),
     state,
     history,

@@ -119,6 +119,10 @@ bun run build:dist     # nur Verteilerordner, ohne MSI
 - **fragt im Dialog nach IP-Adresse und Port des Shelly** und legt beide als
   Registry-Werte ab (`HKLM\Software\WaschmaschineTracking`, `ShellyIp` /
   `ShellyPort`) – über „Ändern" in Apps & Features jederzeit korrigierbar
+- **belegt diese Felder mit den vorhandenen Registry-Werten vor** (`RegistrySearch`
+  über `AppSearch`): ein Upgrade setzt damit nicht zurück, was auf der
+  Config-Seite eingetragen wurde. Die Defaults `192.168.1.50` / `80` gelten nur,
+  wenn noch keine Werte in der Registry stehen.
 - richtet den Dienst `WaschmaschineTracking` ein (Autostart, Neustart bei Absturz)
 - trägt den Alarm-Agenten in `HKLM\...\CurrentVersion\Run` ein (Start bei Anmeldung)
 - empfiehlt auf der Abschlussseite einen Neustart: der Agent startet erst bei der
@@ -168,7 +172,28 @@ WASH_DONE_QUIET_MS=5000 WASH_MIN_RUN_MS=1000 bun run start
 - `GET /` – Alarmseite, die auch den Live-Zustand zeigt (pusht per WebSocket auf `/ws`)
 - `GET /status` – Live-Statusseite mit den Rohdaten des Plug (Leistung, Spannung,
   Strom, Energie, Temperatur, WLAN, Leistungsverlauf), verlinkt von der Startseite
+- `GET /config` – Einstellungen für Shelly-Adresse, Web-Adresse und Erkennung
+- `GET /api/config` – aktuelle Werte samt Herkunft (`.env`, Registry, Default)
+- `POST /api/config` – speichert die Werte; nur von `127.0.0.1`/`::1` erlaubt
 - `GET /api/status` – Shelly-Status, Maschinenzustand und Verlauf als JSON
 - `POST /api/acknowledge` – quittiert den Alarm
+
+## Einstellungen im Browser
+
+`http://<host>:3210/config` ändert alles, was sonst in der `.env` steht:
+Shelly-IP und -Port, Adresse und Port der Web-Oberfläche, Erkennungsschwelle,
+Stillezeit und kürzeste Laufzeit.
+
+- gespeichert wird in der Registry unter `HKLM\Software\WaschmaschineTracking`
+  (dorthin darf der Dienst als LocalSystem schreiben; im Programmverzeichnis
+  bräuchte eine `.env` Adminrechte). Die Shelly-Werte heißen dort `ShellyIp` und
+  `ShellyPort`, die übrigen wie ihre Umgebungsvariablen.
+- Schwellwerte und Stillezeit wirken sofort; eine geänderte Shelly-Adresse baut
+  die Verbindung neu auf. Adresse und Port der Web-Oberfläche brauchen einen
+  Neustart des Dienstes, die Seite weist darauf hin.
+- geschrieben werden darf nur von `127.0.0.1`/`::1` – lesen darf jeder im LAN.
+- eine vorhandene `.env` bzw. Umgebungsvariable hat weiterhin Vorrang; die Seite
+  zeigt pro Feld, woher der Wert kommt, und meldet, wenn ein gespeicherter Wert
+  dadurch wirkungslos bleibt.
 
 This project was created using `bun init` in bun v1.2.8. [Bun](https://bun.sh) is a fast all-in-one JavaScript runtime.
