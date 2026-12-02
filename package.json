@@ -2,6 +2,7 @@
   "name": "shelly-waschmachine-tracking",
   "module": "src/index.ts",
   "type": "module",
+  "version": "1.0.12",
   "private": true,
   "scripts": {
     "start": "bun run src/index.ts",
@@ -9,6 +10,11 @@
     "test": "bun test",
     "mock": "bun run test/mock-shelly.ts",
     "test:client": "bun run test/ws-client.ts",
+    "version": "bun run scripts/version.ts",
+    "version:patch": "bun run scripts/version.ts patch",
+    "version:minor": "bun run scripts/version.ts minor",
+    "version:major": "bun run scripts/version.ts major",
+    "release": "bun run scripts/release.ts",
     "build": "powershell -NoProfile -ExecutionPolicy Bypass -File build/build.ps1",
     "build:dist": "powershell -NoProfile -ExecutionPolicy Bypass -File build/build.ps1 -SkipInstaller"
   },
