@@ -3,10 +3,15 @@
 // geschrieben, damit Tag und MSI nicht auseinanderlaufen.
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { ROOT } from "./git";
 
-export const ROOT = path.resolve(import.meta.dir, "..");
-const PACKAGE_JSON = path.join(ROOT, "package.json");
-const WXS = path.join(ROOT, "build/installer/Waschmaschine.wxs");
+// Nur diese beiden Dateien tragen die Version – und nur sie werden committet.
+export const PACKAGE_FILE = "package.json";
+export const WXS_FILE = "build/installer/Waschmaschine.wxs";
+export const VERSION_FILES = [PACKAGE_FILE, WXS_FILE];
+
+const PACKAGE_JSON = path.join(ROOT, PACKAGE_FILE);
+const WXS = path.join(ROOT, WXS_FILE);
 
 // Beide Muster haben dieselbe Gruppenform: Präfix, Version, Suffix. Dadurch
 // bleibt beim Schreiben die Formatierung der Datei erhalten.

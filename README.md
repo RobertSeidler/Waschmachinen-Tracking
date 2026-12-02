@@ -138,17 +138,19 @@ WiX und WinSW selbst, führt `bun test` aus, baut das MSI und hängt
 `WaschmaschineSetup.msi` samt `SHA256SUMS.txt` an ein neues Release.
 
 ```bash
-bun run version:patch  # 1.0.12 -> 1.0.13, in package.json und im MSI-Paket
-git commit -am "release 1.0.13"
+bun run version:patch  # 1.0.12 -> 1.0.13, committet die beiden Versionsdateien
 bun run release        # Branch pushen, Tag v1.0.13 anlegen und pushen
 ```
 
 Für größere Sprünge gibt es `version:minor` (1.0.12 → 1.1.0) und `version:major`
 (1.0.12 → 2.0.0); beide setzen die niedrigeren Stellen auf 0. `bun run version`
 gibt ohne Argument die aktuelle Version aus und setzt mit Argument genau diese
-Version (`bun run version 1.2.0`). Alle Varianten schreiben dieselbe Version in die
+Version (`bun run version 1.2.0`) – ohne Argument wird nichts geändert und nichts
+committet. Alle Varianten schreiben dieselbe Version in die
 `package.json` und in das `Package`-Element von
-`build/installer/Waschmaschine.wxs` – der Workflow bricht ab, wenn Tag und
+`build/installer/Waschmaschine.wxs` und committen genau diese beiden Dateien unter
+`release <Version>`; was sonst noch im Arbeitsbaum liegt, bleibt unangetastet –
+der Workflow bricht ab, wenn Tag und
 MSI-Version auseinanderlaufen. `bun run release` verweigert den Lauf
 bei uncommitteten Änderungen, bei ungleichen Versionen und wenn der Tag schon
 existiert; sonst pusht es den Branch, taggt und pusht den Tag. `workflow_dispatch`

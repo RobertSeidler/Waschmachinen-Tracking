@@ -1,19 +1,12 @@
 // Legt den Tag v<Version> an und schiebt Branch und Tag zu origin. Die
 // GitHub Action baut daraufhin das MSI und legt das Release an.
 //   bun run release
-import { readPackageVersion, readWxsVersion, ROOT } from "./versions";
+import { git } from "./git";
+import { readPackageVersion, readWxsVersion } from "./versions";
 
 function fail(message: string): never {
   console.error(`Abbruch: ${message}`);
   process.exit(1);
-}
-
-function git(args: string[]): { code: number; output: string } {
-  const proc = Bun.spawnSync(["git", ...args], { cwd: ROOT });
-  // Nur am Ende trimmen: git status markiert ungestagte Änderungen mit einem
-  // führenden Leerzeichen, das die Ausgabe lesbar hält.
-  const output = `${proc.stdout.toString()}${proc.stderr.toString()}`.replace(/\s+$/, "");
-  return { code: proc.exitCode ?? 1, output };
 }
 
 function main(): void {
